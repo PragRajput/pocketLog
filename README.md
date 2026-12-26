@@ -1,65 +1,50 @@
 # Pocketlog
 
-A personal expense tracker to log, categorize, and analyze your spending — built with Next.js, Prisma, and Neon PostgreSQL.
+A personal expense tracker to log, categorize, and analyze your spending, built with Next.js and PostgreSQL and hosted on AWS.
 
 ## Features
 
-- **Expenses** — Log expenses with amount, description, date, and notes
-- **Funds** — Organize spending across multiple wallets or funds with optional budgets
-- **Categories** — Categorize expenses with custom colors and icons
-- **Tags** — Label expenses with flexible tags
-- **Reports** — Visualize spending patterns with charts
+- **Expenses**: amount, description, date, category, tag, payment method and notes
+- **EMIs**: monthly installments, fees and payment history
+- **Scan & Pay**: scan a UPI QR, pay in your UPI app, then confirm to log it
+- **Share to log**: share a bank SMS to the installed app to pre-fill an expense
+- **Tags, categories and reports**, with CSV export
 
 ## Tech Stack
 
-- **Framework** — [Next.js 16](https://nextjs.org) (App Router)
-- **Database** — [Neon](https://neon.tech) (serverless PostgreSQL)
-- **ORM** — [Prisma 7](https://www.prisma.io)
-- **UI** — [Tailwind CSS v4](https://tailwindcss.com) + [Radix UI](https://www.radix-ui.com)
-- **Deployment** — [Vercel](https://vercel.com)
+- [Next.js 16](https://nextjs.org) (App Router), React 19, Tailwind CSS v4, Radix UI
+- PostgreSQL through `pg` (raw SQL, no ORM); NextAuth v5 sessions, with accounts and emailed codes from Amazon Cognito
+- AWS: CloudFront, Lambda, RDS and Cognito, defined in `infra/main.tf`
 
-## Getting Started
+## Local development
 
-### Prerequisites
+Needs Node.js 22+ and a local PostgreSQL 14+.
 
-- Node.js 20+
-- A [Neon](https://neon.tech) database (free tier works)
-
-### Setup
-
-1. Clone the repo and install dependencies:
-
-   ```bash
-   git clone https://github.com/your-username/pocketlog.git
-   cd pocketlog
-   npm install
-   ```
-
-2. Copy the environment variables and fill in your Neon connection strings:
-
-   ```bash
-   cp .env.example .env
-   ```
+1. `npm install`
+2. `createdb pocketlog`
+3. Create `.env`:
 
    ```env
-   DATABASE_URL="postgresql://..."   # Pooled connection (for app queries)
-   DIRECT_URL="postgresql://..."     # Direct connection (for migrations)
+   DATABASE_URL="postgresql://localhost:5432/pocketlog"
+   AUTH_SECRET="any-long-random-string"
    ```
 
-3. Run migrations and start the dev server:
+   Sign-in uses the deployed Cognito accounts. Add its settings with `terraform -chdir=infra output -raw cognito_env >> .env`
 
-   ```bash
-   npx prisma migrate deploy
-   npm run dev
-   ```
-
-   Open [http://localhost:8082](http://localhost:8082).
+4. `node --env-file=.env db/migrate.cjs` creates the tables and default categories
+5. `npm run dev`, then open [http://localhost:8082](http://localhost:8082)
 
 ## Deployment
 
-This project is configured for Vercel + Neon out of the box.
+Needs Terraform and AWS credentials for the Pocketlog account.
 
-1. Push to GitHub
-2. Import the repo on [Vercel](https://vercel.com)
-3. Add `DATABASE_URL` and `DIRECT_URL` in Vercel → Settings → Environment Variables
-4. Deploy — Vercel runs `prisma migrate deploy && next build` automatically
+```bash
+npm run deploy
+```
+
+This builds the app, shows the infrastructure changes for approval, deploys, and applies `db/schema.sql`. That file must stay safe to re-run, because it runs on every deploy.
+
+- Everything runs in Sydney (`ap-southeast-2`), the only region the AWS organization allows.
+- The database is private: only the app's Lambda functions can connect to it.
+- Cognito sends about 50 emails a day by itself. Connect Amazon SES before a public launch.
+- `infra/terraform.tfstate` records what was created and **contains secrets**. It is not in git, so keep a backup.

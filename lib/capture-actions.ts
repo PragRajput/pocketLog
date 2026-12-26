@@ -1,0 +1,67 @@
+"use server";
+
+import { randomBytes } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { sql } from "./db";
+import { requireUserId } from "./auth-helpers";
+import { hashKey } from "./capture";
+
+export type DetectedPayment = {
+  id: string; amount: number; description: string; paymentMethod: string | null;
+  categoryId: string | null; rawText: string | null; createdAt: Date;
+};
+
+export async function getDetectedPayments(): Promise<DetectedPayment[]> {
+  const userId = await requireUserId();
+  return await sql`
+    SELECT id, amount, description, "paymentMethod", "categoryId", "rawText", "createdAt"
+    FROM "DetectedPayment" WHERE "userId" = ${userId} AND status = 'new' ORDER BY "createdAt" DESC
+  ` as DetectedPayment[];
+}
+
+export async function confirmDetectedPayment(id: string, data: { description: string; categoryId: string | null }) {
+  const userId = await requireUserId();
+  const expenseId = crypto.randomUUID();
+  // One statement, so a double tap can't log it twice.
+  await sql`
+    WITH done AS (
+      UPDATE "DetectedPayment" SET status = 'logged', "expenseId" = ${expenseId}, "rawText" = NULL
+      WHERE id = ${id} AND "userId" = ${userId} AND status = 'new' RETURNING *
+    )
+    INSERT INTO "Expense" (id, amount, description, date, "categoryId", "paymentMethod", "payeeName", "userId", "createdAt", "updatedAt")
+    SELECT ${expenseId}, amount, COALESCE(NULLIF(${data.description.trim()}, ''), description), "createdAt"::timestamp,
+           ${data.categoryId}, "paymentMethod", merchant, "userId", NOW(), NOW()
+    FROM done
+  `;
+  revalidatePath("/"); revalidatePath("/expenses"); revalidatePath("/reports");
+}
+
+export async function dismissDetectedPayment(id: string) {
+  const userId = await requireUserId();
+  await sql`
+    UPDATE "DetectedPayment" SET status = 'dismissed', "rawText" = NULL
+    WHERE id = ${id} AND "userId" = ${userId} AND status = 'new'
+  `;
+  revalidatePath("/"); revalidatePath("/expenses");
+}
+
+export async function getCaptureStatus(): Promise<{ connected: boolean; lastAt: Date | null }> {
+  const userId = await requireUserId();
+  const [row] = await sql`SELECT "captureKeyHash" IS NOT NULL AS connected, "captureLastAt" FROM "User" WHERE id = ${userId}`;
+  return { connected: !!row?.connected, lastAt: row?.captureLastAt ?? null };
+}
+
+// Returns the key once; only its hash is stored. Replaces any earlier key.
+export async function createCaptureKey(): Promise<string> {
+  const userId = await requireUserId();
+  const key = `plk_${randomBytes(24).toString("base64url")}`;
+  await sql`UPDATE "User" SET "captureKeyHash" = ${hashKey(key)}, "captureLastAt" = NULL WHERE id = ${userId}`;
+  revalidatePath("/settings");
+  return key;
+}
+
+export async function removeCaptureKey() {
+  const userId = await requireUserId();
+  await sql`UPDATE "User" SET "captureKeyHash" = NULL, "captureLastAt" = NULL WHERE id = ${userId}`;
+  revalidatePath("/settings");
+}

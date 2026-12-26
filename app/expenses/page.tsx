@@ -9,6 +9,8 @@ import { ExpenseFilters } from "@/components/expenses/expense-filters";
 import { UpiPayDialog } from "@/components/pay/upi-pay-dialog";
 import { ScanPayFab } from "@/components/pay/scan-pay-fab";
 import { PendingPayments } from "@/components/pay/pending-payments";
+import { DetectedPayments } from "@/components/pay/detected-payments";
+import { getDetectedPayments } from "@/lib/capture-actions";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 interface SearchParams {
@@ -24,7 +26,7 @@ interface Props { searchParams: Promise<SearchParams> }
 
 export default async function ExpensesPage({ searchParams }: Props) {
   const sp = await searchParams;
-  const [expenses, categories, tags, pending, recentPayees] = await Promise.all([
+  const [expenses, categories, tags, pending, recentPayees, detected] = await Promise.all([
     getExpenses({
       categoryId: sp.categoryId,
       tagId: sp.tagId,
@@ -37,6 +39,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     getTags(),
     getPendingPayments(),
     getRecentPayees(),
+    getDetectedPayments(),
   ]);
 
   const total = expenses.reduce((s, e) => s + e.amount, 0);
@@ -57,6 +60,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
       />
 
       <ScanPayFab categories={categories} tags={tags} recentPayees={recentPayees} />
+
+      <DetectedPayments payments={detected} categories={categories} />
 
       <PendingPayments payments={pending} />
 

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Opened instantly from the phone by sw.js, instead of a black screen, while
+       the real page is fetched. Stays visible until that page arrives. -->
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#4f46e5" />
+  <title>Pocketlog</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #f8fafc; overflow: hidden; overscroll-behavior: none; }
+    /* vh counts the whole iPhone screen, so the logo sits where the launch image has it. */
+    main { position: fixed; inset: 0 0 auto; height: 100vh; display: flex; align-items: center; justify-content: center; }
+    .logo { width: 80px; height: 80px; border-radius: 22px; background: #4f46e5; display: flex; align-items: center; justify-content: center; }
+    .spinner {
+      position: absolute; top: calc(50% + 76px); left: calc(50% - 13px); box-sizing: border-box; width: 26px; height: 26px;
+      border: 3px solid #e0e7ff; border-top-color: #4f46e5; border-radius: 50%; animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+  </style>
+</head>
+<body>
+  <main role="status" aria-label="Loading Pocketlog">
+    <div class="logo">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>
+      </svg>
+    </div>
+    <div class="spinner"></div>
+  </main>
+  <script>
+    // Same address again: this time sw.js lets it through to the server.
+    var next = location.pathname === "/launch.html" ? "/" : location.pathname + location.search;
+    var gone = false;
+    function go() { if (!gone) { gone = true; location.replace(next); } }
+    requestAnimationFrame(function () { requestAnimationFrame(go); }); // after the first paint
+    setTimeout(go, 300);
+  </script>
+</body>
+</html>

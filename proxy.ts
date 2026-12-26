@@ -11,7 +11,8 @@ export default auth((req) => {
 export const config = {
   // Exclude auth pages, Next internals, and public PWA assets (these contain no
   // private data and must load without a session for install / icons / SW).
+  // api/capture is called by phones and checks its own key.
   matcher: [
-    "/((?!login|signup|api/auth|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|icon.svg|icon-192.png|icon-512.png|apple-touch-icon.png).*)",
+    "/((?!login|signup|api/auth|api/capture$|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|launch.html|splash/|icon.svg|icon-192.png|icon-512.png|apple-touch-icon.png).*)",
   ],
 };

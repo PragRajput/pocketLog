@@ -17,6 +17,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Sign-in fits one screen: no rubber-band scrolling, but it can still scroll
+   when the keyboard is open or the text is enlarged. */
+html:has([data-auth-screen]) { overscroll-behavior: none; }
+
 /* ── Dialog animations ──────────────────────────────────────
    Radix toggles [data-state="open"|"closed"] on the overlay and
    content. Mobile = bottom sheet (slide up), desktop = centered

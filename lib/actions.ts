@@ -35,6 +35,7 @@ export async function getCategories(): Promise<Category[]> {
 }
 
 export async function createCategory(data: { name: string; color: string; icon: string }): Promise<Category> {
+  await requireUserId();
   const rows = await sql`
     INSERT INTO "Category" (id, name, color, icon)
     VALUES (${crypto.randomUUID()}, ${data.name}, ${data.color}, ${data.icon})
@@ -45,6 +46,7 @@ export async function createCategory(data: { name: string; color: string; icon: 
 }
 
 export async function deleteCategory(id: string) {
+  await requireUserId();
   await sql`DELETE FROM "Category" WHERE id = ${id}`;
   revalidatePath("/expenses");
 }
@@ -216,17 +218,16 @@ export async function createPendingPayment(data: {
 // Confirm a pending payment → turn it into a real expense and remove the pending row.
 export async function confirmPendingPayment(id: string): Promise<void> {
   const userId = await requireUserId();
-  const rows = await sql`SELECT * FROM "PendingPayment" WHERE id = ${id} AND "userId" = ${userId} LIMIT 1`;
-  const pp = rows[0] as PendingPayment | undefined;
-  if (!pp) return;
+  // One statement, so a double tap or a bank SMS arriving at the same moment
+  // can't log the payment twice.
   await sql`
+    WITH moved AS (
+      DELETE FROM "PendingPayment" WHERE id = ${id} AND "userId" = ${userId} RETURNING *
+    )
     INSERT INTO "Expense" (id, amount, description, date, "categoryId", "tagId", note, "paymentMethod", "payeeVpa", "payeeName", "userId", "createdAt", "updatedAt")
-    VALUES (${crypto.randomUUID()}, ${pp.amount}, ${pp.description}, NOW(),
-            ${pp.categoryId ?? null}, ${pp.tagId ?? null},
-            ${pp.note ?? null}, ${pp.paymentMethod ?? null},
-            ${pp.payeeVpa ?? null}, ${pp.payeeName ?? null}, ${userId}, NOW(), NOW())
+    SELECT ${crypto.randomUUID()}, amount, description, NOW(), "categoryId", "tagId", note, "paymentMethod", "payeeVpa", "payeeName", "userId", NOW(), NOW()
+    FROM moved
   `;
-  await sql`DELETE FROM "PendingPayment" WHERE id = ${id} AND "userId" = ${userId}`;
   revalidatePath("/"); revalidatePath("/expenses"); revalidatePath("/reports"); revalidatePath("/tags");
 }
 
@@ -356,6 +357,7 @@ export async function seedDatabase() {
 }
 
 export async function addCategory(data: { name: string; color: string }): Promise<Category> {
+  await requireUserId();
   const rows = await sql`
     INSERT INTO "Category" (id, name, color, icon)
     VALUES (${crypto.randomUUID()}, ${data.name}, ${data.color}, 'tag')

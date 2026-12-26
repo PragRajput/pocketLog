@@ -11,12 +11,36 @@ import { seedDatabase } from "@/lib/actions";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
+// Shown by iPhones the moment the app is tapped, one per screen size. They match
+// public/launch.html; regenerate with scripts/make-splash.mjs.
+const SPLASH_SIZES = [
+  [440, 956, 3],
+  [430, 932, 3],
+  [428, 926, 3],
+  [420, 912, 3],
+  [414, 896, 3],
+  [414, 896, 2],
+  [402, 874, 3],
+  [393, 852, 3],
+  [390, 844, 3],
+  [375, 812, 3],
+  [375, 667, 2],
+];
+
 export const metadata: Metadata = {
   title: "Pocketlog",
   description: "Personal finance tracker",
   manifest: "/manifest.webmanifest",
   applicationName: "Pocketlog",
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "Pocketlog" },
+  appleWebApp: {
+    capable: true, statusBarStyle: "default", title: "Pocketlog",
+    startupImage: SPLASH_SIZES.map(([w, h, r]) => ({
+      url: `/splash/${w}x${h}@${r}x.png`,
+      media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${r}) and (orientation: portrait)`,
+    })),
+  },
+  // Next only emits the newer "mobile-web-app-capable"; launch images need Apple's.
+  other: { "apple-mobile-web-app-capable": "yes" },
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
@@ -25,6 +49,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#4f46e5",
+  // Without this, phones in dark mode start on a black page.
+  colorScheme: "light",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -43,15 +69,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="h-full bg-slate-50 antialiased">
         <ServiceWorkerRegister />
         <AuthSessionProvider>
-          {session?.user && (
+          {session?.user ? (
             <>
               <Sidebar user={{ name: session.user.name, email: session.user.email }} />
               <CommandPalette />
+              <main className="md:ml-60 min-h-full pt-14 md:pt-0 pb-20 md:pb-0">
+                <div className="p-4 md:p-8 max-w-7xl">{children}</div>
+              </main>
             </>
+          ) : (
+            // Signed out there are no menus, so nothing to leave room for.
+            <main>{children}</main>
           )}
-          <main className={`${session?.user ? "md:ml-60" : ""} min-h-full pt-14 md:pt-0 pb-20 md:pb-0`}>
-            <div className="p-4 md:p-8 max-w-7xl">{children}</div>
-          </main>
           <Toaster />
         </AuthSessionProvider>
       </body>

@@ -10,19 +10,22 @@ import { ExpenseForm } from "@/components/expenses/expense-form";
 import { UpiPayDialog } from "@/components/pay/upi-pay-dialog";
 import { ScanPayFab } from "@/components/pay/scan-pay-fab";
 import { PendingPayments } from "@/components/pay/pending-payments";
+import { DetectedPayments } from "@/components/pay/detected-payments";
+import { getDetectedPayments } from "@/lib/capture-actions";
 import { MarkPaidButton } from "@/components/emis/emi-actions-buttons";
 import { formatCurrency, formatDate, getInstallmentNo, isEMIActiveForMonth } from "@/lib/utils";
 import { TrendingUp, ReceiptText, Coins, PieChart, CreditCard, CheckCircle2, AlertCircle } from "lucide-react";
 import Link from "next/link";
 
 export default async function DashboardPage() {
-  const [stats, categories, tags, activeEMIs, pending, recentPayees] = await Promise.all([
+  const [stats, categories, tags, activeEMIs, pending, recentPayees, detected] = await Promise.all([
     getDashboardStats(),
     getCategories(),
     getTags(),
     getActiveEMIs(),
     getPendingPayments(),
     getRecentPayees(),
+    getDetectedPayments(),
   ]);
 
   const now = new Date();
@@ -86,6 +89,8 @@ export default async function DashboardPage() {
       />
 
       <ScanPayFab categories={categories} tags={tags} recentPayees={recentPayees} />
+
+      <DetectedPayments payments={detected} categories={categories} />
 
       <PendingPayments payments={pending} />
 

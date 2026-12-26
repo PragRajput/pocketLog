@@ -1,6 +1,7 @@
 // Pocketlog service worker — minimal, safe caching for an auth'd, data-driven app.
-const CACHE = "pocketlog-v1";
+const CACHE = "pocketlog-v2";
 const PRECACHE = [
+  "/launch.html",
   "/offline.html",
   "/manifest.webmanifest",
   "/icon.svg",
@@ -47,10 +48,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for page navigations; show the offline page if unreachable.
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(() => caches.match("/offline.html"))
-    );
-  }
+  if (request.mode === "navigate") event.respondWith(openPage(request));
 });
+
+// Opening the app shows the saved loading screen at once: iPhones stay black until
+// the first reply, however long that takes. That screen then asks for the same page
+// again, and since the app is open by then, it goes to the network.
+async function openPage(request) {
+  const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  if (open.length === 0 && !request.referrer) {
+    const launch = await caches.match("/launch.html");
+    if (launch) return launch;
+  }
+  return fetch(request).catch(() => caches.match("/offline.html"));
+}
