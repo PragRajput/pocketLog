@@ -2,7 +2,8 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, IndianRupee, Loader2 } from "lucide-react";
+import { Logo } from "@/components/layout/logo";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -147,9 +148,7 @@ export function AuthScreen({ initialStep, cognito }: { initialStep: "signIn" | "
     <div data-auth-screen className="min-h-dvh flex items-center justify-center px-4 py-6 bg-slate-50">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 shadow-lg mb-3">
-            <IndianRupee className="h-6 w-6 text-white" />
-          </div>
+          <Logo className="mx-auto mb-3 h-16 w-16 drop-shadow-lg" />
           <h1 className="text-2xl font-bold text-gray-900">Pocketlog</h1>
           <p className="text-sm text-gray-500 mt-1">{STEPS[step].title}</p>
         </div>
@@ -181,7 +180,8 @@ export function AuthScreen({ initialStep, cognito }: { initialStep: "signIn" | "
               <div className="space-y-1.5">
                 <Label htmlFor="email">Email</Label>
                 <Input
-                  id="email" name="email" type="email" autoComplete="email" autoCapitalize="none"
+                  // "username" makes password managers save the email, not the name field.
+                  id="email" name="email" type="email" autoComplete="username" autoCapitalize="none"
                   placeholder="you@example.com" defaultValue={email} required className="text-base"
                 />
               </div>

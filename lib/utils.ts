@@ -40,6 +40,7 @@ export const FUND_ICONS = [
 
 export const CATEGORY_DEFAULTS = [
   { name: "Groceries", color: "#22c55e", icon: "shopping-cart" },
+  { name: "Food", color: "#b45309", icon: "cookie" },
   { name: "Dining Out", color: "#f97316", icon: "utensils" },
   { name: "Petrol / Fuel", color: "#f59e0b", icon: "fuel" },
   { name: "Auto / Cab", color: "#0ea5e9", icon: "car" },

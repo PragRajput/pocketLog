@@ -54,13 +54,27 @@ export function CategoryManager({ categories: initial }: { categories: Category[
   return (
     <div className="space-y-4">
       {/* Add new */}
-      <form onSubmit={handleAdd} className="flex items-center gap-2">
-        <div className="flex gap-1.5">
+      <form onSubmit={handleAdd} className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Input
+            placeholder="New category name…"
+            value={newName}
+            onChange={e => setNewName(e.target.value)}
+            className="flex-1 min-w-0"
+          />
+          <Button type="submit" disabled={adding || !newName.trim()} className="flex-shrink-0">
+            <Plus size={14} />
+            Add
+          </Button>
+        </div>
+        <div className="grid grid-cols-8 justify-items-center gap-y-3 sm:flex sm:flex-wrap sm:gap-3">
           {PRESET_COLORS.map(c => (
             <button
               key={c} type="button"
               onClick={() => setNewColor(c)}
-              className="h-6 w-6 rounded-full flex-shrink-0 transition-transform hover:scale-110"
+              aria-label={`Colour ${c}`}
+              aria-pressed={newColor === c}
+              className="h-7 w-7 sm:h-6 sm:w-6 rounded-full flex-shrink-0 transition-transform hover:scale-110"
               style={{
                 backgroundColor: c,
                 outline: newColor === c ? `3px solid ${c}` : "none",
@@ -69,16 +83,6 @@ export function CategoryManager({ categories: initial }: { categories: Category[
             />
           ))}
         </div>
-        <Input
-          placeholder="New category name…"
-          value={newName}
-          onChange={e => setNewName(e.target.value)}
-          className="flex-1 min-w-0"
-        />
-        <Button type="submit" disabled={adding || !newName.trim()} size="sm">
-          <Plus size={14} />
-          Add
-        </Button>
       </form>
 
       {/* List */}

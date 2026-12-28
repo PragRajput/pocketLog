@@ -7,7 +7,7 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Copy } from "lucide-react";
 
-interface Props { url: string; connected: boolean; lastAt: Date | null }
+interface Props { url: string; connected: boolean; lastAt: Date | null; lastResult: string | null }
 
 function CopyField({ label, value }: { label: string; value: string }) {
   async function copy() {
@@ -29,14 +29,24 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
+function statusText(lastAt: Date, result: string | null) {
+  const when = new Date(lastAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
+  if (result === "empty") return `Your phone connected on ${when}, but sent no message text. That's normal if you tapped play. If a real SMS arrived, set the value of “text” to Shortcut Input.`;
+  if (result === "ignored") return `Your phone sent a message on ${when}, but it didn't look like a payment you made, so it was skipped.`;
+  if (!result) return `Your phone last connected on ${when}.`;
+  return `Working. Last message received ${when}.`;
+}
+
 const STEPS = {
   iPhone: [
-    "Open Shortcuts, go to Automation, tap +, and choose Message.",
-    "Set Message Contains to “debited”, choose Run Immediately, then tap Next and New Blank Automation.",
+    "Open the Shortcuts app (not its page in Settings). Go to Library, then Automation, and tap +. If it asks you to describe a shortcut, tap Edit.",
+    "Tap Automation, then Message. On iOS 26 or earlier, use the Automation tab at the bottom instead.",
+    "Change Sender to Message, so it reads “Message contains”, and type “debited”. Tap the arrow beside it and turn Confirm Before Run off. On iOS 26 or earlier, choose Run Immediately.",
     "Add the action Get Contents of URL and paste the address above. Set Method to POST.",
     "Under Headers, add Authorization with the value above.",
-    "Set Request Body to JSON and add a text field named text, with Shortcut Input as its value.",
-    "Repeat for the words “spent” and “Sent Rs”, because banks word their messages differently.",
+    "Set Request Body to JSON and add a text field named text. For its value, pick the Shortcut Input variable instead of typing it.",
+    "Test it with a real SMS. The play button sends an empty message.",
+    "Repeat for “spent” and “Sent Rs”, typed exactly as in your bank's messages.",
     "For anything missed: make a normal shortcut with the same action, using Clipboard as the text. Copy an SMS, then run it.",
   ],
   Android: [
@@ -50,7 +60,7 @@ const STEPS = {
   ],
 };
 
-export function CaptureSetup({ url, connected, lastAt }: Props) {
+export function CaptureSetup({ url, connected, lastAt, lastResult }: Props) {
   const [key, setKey] = useState<string | null>(null);
   const [phone, setPhone] = useState<keyof typeof STEPS>("iPhone");
   const [isPending, startTransition] = useTransition();
@@ -61,7 +71,7 @@ export function CaptureSetup({ url, connected, lastAt }: Props) {
         {!connected
           ? "Not set up yet."
           : lastAt
-            ? `Working. Last message received ${new Date(lastAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}.`
+            ? statusText(lastAt, lastResult)
             : "Key created. Waiting for the first message from your phone."}
       </p>
 

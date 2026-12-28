@@ -7,7 +7,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { CommandPalette } from "@/components/command-palette";
 import { AuthSessionProvider } from "@/components/layout/session-provider";
 import { ServiceWorkerRegister } from "@/components/layout/sw-register";
-import { seedDatabase } from "@/lib/actions";
+import { ReviewProvider } from "@/components/pay/review-center";
+import { getCategories, getPendingPayments, seedDatabase } from "@/lib/actions";
+import { getDetectedPayments } from "@/lib/capture-actions";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -59,9 +61,12 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
 
-  // Seed categories once (idempotent)
+  let review = null;
   if (session?.user) {
+    // Seed categories once (idempotent)
     await seedDatabase();
+    const [detected, pending, categories] = await Promise.all([getDetectedPayments(), getPendingPayments(), getCategories()]);
+    review = { detected, pending, categories };
   }
 
   return (
@@ -69,14 +74,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="h-full bg-slate-50 antialiased">
         <ServiceWorkerRegister />
         <AuthSessionProvider>
-          {session?.user ? (
-            <>
+          {session?.user && review ? (
+            <ReviewProvider {...review}>
               <Sidebar user={{ name: session.user.name, email: session.user.email }} />
               <CommandPalette />
               <main className="md:ml-60 min-h-full pt-14 md:pt-0 pb-20 md:pb-0">
                 <div className="p-4 md:p-8 max-w-7xl">{children}</div>
               </main>
-            </>
+            </ReviewProvider>
           ) : (
             // Signed out there are no menus, so nothing to leave room for.
             <main>{children}</main>

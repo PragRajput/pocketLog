@@ -1,4 +1,4 @@
-import { getExpenses, getCategories, getTags, getPendingPayments, getRecentPayees } from "@/lib/actions";
+import { getExpenses, getCategories, getTags, getRecentPayees } from "@/lib/actions";
 import { Header } from "@/components/layout/header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -8,9 +8,6 @@ import { DeleteExpenseButton } from "@/components/expenses/delete-expense-button
 import { ExpenseFilters } from "@/components/expenses/expense-filters";
 import { UpiPayDialog } from "@/components/pay/upi-pay-dialog";
 import { ScanPayFab } from "@/components/pay/scan-pay-fab";
-import { PendingPayments } from "@/components/pay/pending-payments";
-import { DetectedPayments } from "@/components/pay/detected-payments";
-import { getDetectedPayments } from "@/lib/capture-actions";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 interface SearchParams {
@@ -26,7 +23,7 @@ interface Props { searchParams: Promise<SearchParams> }
 
 export default async function ExpensesPage({ searchParams }: Props) {
   const sp = await searchParams;
-  const [expenses, categories, tags, pending, recentPayees, detected] = await Promise.all([
+  const [expenses, categories, tags, recentPayees] = await Promise.all([
     getExpenses({
       categoryId: sp.categoryId,
       tagId: sp.tagId,
@@ -37,9 +34,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
     }),
     getCategories(),
     getTags(),
-    getPendingPayments(),
     getRecentPayees(),
-    getDetectedPayments(),
   ]);
 
   const total = expenses.reduce((s, e) => s + e.amount, 0);
@@ -60,10 +55,6 @@ export default async function ExpensesPage({ searchParams }: Props) {
       />
 
       <ScanPayFab categories={categories} tags={tags} recentPayees={recentPayees} />
-
-      <DetectedPayments payments={detected} categories={categories} />
-
-      <PendingPayments payments={pending} />
 
       <ExpenseFilters categories={categories} tags={tags} />
 

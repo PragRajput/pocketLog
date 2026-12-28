@@ -33,7 +33,7 @@ export async function confirmDetectedPayment(id: string, data: { description: st
            ${data.categoryId}, "paymentMethod", merchant, "userId", NOW(), NOW()
     FROM done
   `;
-  revalidatePath("/"); revalidatePath("/expenses"); revalidatePath("/reports");
+  revalidatePath("/", "layout");
 }
 
 export async function dismissDetectedPayment(id: string) {
@@ -42,26 +42,26 @@ export async function dismissDetectedPayment(id: string) {
     UPDATE "DetectedPayment" SET status = 'dismissed', "rawText" = NULL
     WHERE id = ${id} AND "userId" = ${userId} AND status = 'new'
   `;
-  revalidatePath("/"); revalidatePath("/expenses");
+  revalidatePath("/", "layout");
 }
 
-export async function getCaptureStatus(): Promise<{ connected: boolean; lastAt: Date | null }> {
+export async function getCaptureStatus(): Promise<{ connected: boolean; lastAt: Date | null; lastResult: string | null }> {
   const userId = await requireUserId();
-  const [row] = await sql`SELECT "captureKeyHash" IS NOT NULL AS connected, "captureLastAt" FROM "User" WHERE id = ${userId}`;
-  return { connected: !!row?.connected, lastAt: row?.captureLastAt ?? null };
+  const [row] = await sql`SELECT "captureKeyHash" IS NOT NULL AS connected, "captureLastAt", "captureLastResult" FROM "User" WHERE id = ${userId}`;
+  return { connected: !!row?.connected, lastAt: row?.captureLastAt ?? null, lastResult: row?.captureLastResult ?? null };
 }
 
 // Returns the key once; only its hash is stored. Replaces any earlier key.
 export async function createCaptureKey(): Promise<string> {
   const userId = await requireUserId();
   const key = `plk_${randomBytes(24).toString("base64url")}`;
-  await sql`UPDATE "User" SET "captureKeyHash" = ${hashKey(key)}, "captureLastAt" = NULL WHERE id = ${userId}`;
+  await sql`UPDATE "User" SET "captureKeyHash" = ${hashKey(key)}, "captureLastAt" = NULL, "captureLastResult" = NULL WHERE id = ${userId}`;
   revalidatePath("/settings");
   return key;
 }
 
 export async function removeCaptureKey() {
   const userId = await requireUserId();
-  await sql`UPDATE "User" SET "captureKeyHash" = NULL, "captureLastAt" = NULL WHERE id = ${userId}`;
+  await sql`UPDATE "User" SET "captureKeyHash" = NULL, "captureLastAt" = NULL, "captureLastResult" = NULL WHERE id = ${userId}`;
   revalidatePath("/settings");
 }

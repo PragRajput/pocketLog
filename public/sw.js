@@ -1,5 +1,5 @@
 // Pocketlog service worker — minimal, safe caching for an auth'd, data-driven app.
-const CACHE = "pocketlog-v2";
+const CACHE = "pocketlog-v3";
 const PRECACHE = [
   "/launch.html",
   "/offline.html",

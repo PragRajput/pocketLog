@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic';
 
-import { getDashboardStats, getCategories, getTags, getPendingPayments, getRecentPayees } from "@/lib/actions";
+import { getDashboardStats, getCategories, getTags, getRecentPayees } from "@/lib/actions";
 import { getActiveEMIs } from "@/lib/emi-actions";
 import { Header } from "@/components/layout/header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,23 +9,19 @@ import { SpendingChart } from "@/components/dashboard/spending-chart";
 import { ExpenseForm } from "@/components/expenses/expense-form";
 import { UpiPayDialog } from "@/components/pay/upi-pay-dialog";
 import { ScanPayFab } from "@/components/pay/scan-pay-fab";
-import { PendingPayments } from "@/components/pay/pending-payments";
-import { DetectedPayments } from "@/components/pay/detected-payments";
-import { getDetectedPayments } from "@/lib/capture-actions";
+import { ReviewBanner } from "@/components/pay/review-center";
 import { MarkPaidButton } from "@/components/emis/emi-actions-buttons";
 import { formatCurrency, formatDate, getInstallmentNo, isEMIActiveForMonth } from "@/lib/utils";
 import { TrendingUp, ReceiptText, Coins, PieChart, CreditCard, CheckCircle2, AlertCircle } from "lucide-react";
 import Link from "next/link";
 
 export default async function DashboardPage() {
-  const [stats, categories, tags, activeEMIs, pending, recentPayees, detected] = await Promise.all([
+  const [stats, categories, tags, activeEMIs, recentPayees] = await Promise.all([
     getDashboardStats(),
     getCategories(),
     getTags(),
     getActiveEMIs(),
-    getPendingPayments(),
     getRecentPayees(),
-    getDetectedPayments(),
   ]);
 
   const now = new Date();
@@ -90,25 +86,21 @@ export default async function DashboardPage() {
 
       <ScanPayFab categories={categories} tags={tags} recentPayees={recentPayees} />
 
-      <DetectedPayments payments={detected} categories={categories} />
-
-      <PendingPayments payments={pending} />
+      <ReviewBanner />
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {statsCards.map((s) => (
           <Card key={s.title}>
-            <CardContent className="p-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-medium text-gray-500 mb-1">{s.title}</p>
-                  <p className="text-2xl font-bold text-gray-900 truncate max-w-[140px]">{s.value}</p>
-                  <p className="text-xs text-gray-400 mt-1 truncate max-w-[140px]">{s.sub}</p>
-                </div>
-                <div className={`${s.bg} p-2.5 rounded-lg`}>
-                  <s.icon className={`${s.color} h-5 w-5`} />
+            <CardContent className="p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 text-xs font-medium text-gray-500">{s.title}</p>
+                <div className={`${s.bg} flex-shrink-0 rounded-lg p-2 sm:p-2.5`}>
+                  <s.icon className={`${s.color} h-4 w-4 sm:h-5 sm:w-5`} />
                 </div>
               </div>
+              <p className="mt-2 truncate text-xl font-bold text-gray-900 sm:text-2xl">{s.value}</p>
+              <p className="mt-1 truncate text-xs text-gray-500">{s.sub}</p>
             </CardContent>
           </Card>
         ))}

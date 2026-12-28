@@ -20,7 +20,7 @@ export function Toaster() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm">
+    <div className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] md:top-auto md:bottom-4 z-[100] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm">
       {toasts.map((t) => (
         <div
           key={t.id}

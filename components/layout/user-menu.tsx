@@ -1,8 +1,6 @@
 "use client";
 
-import { signOut } from "next-auth/react";
-import { Button } from "@/components/ui/button";
-import { LogOut, User } from "lucide-react";
+import { SignOutButton } from "./sign-out-button";
 
 interface Props {
   name?: string | null;
@@ -26,13 +24,10 @@ export function UserMenu({ name, email }: Props) {
         <p className="text-xs font-medium text-gray-800 truncate">{name ?? email}</p>
         {name && <p className="text-[10px] text-gray-400 truncate">{email}</p>}
       </div>
-      <button
-        onClick={() => signOut({ callbackUrl: "/login" })}
-        className="text-gray-300 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
-        title="Sign out"
-      >
-        <LogOut size={14} />
-      </button>
+      <SignOutButton
+        className="text-gray-300 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        iconClassName="h-3.5 w-3.5"
+      />
     </div>
   );
 }

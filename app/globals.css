@@ -49,6 +49,16 @@ html:has([data-auth-screen]) { overscroll-behavior: none; }
   .dialog-content[data-state="closed"] { animation: dialog-modal-out 0.15s ease forwards; }
 }
 
+/* Payments to review: bottom sheet on phones, drops from the bell on desktop. */
+@keyframes review-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes review-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-8px); } }
+.review-panel[data-state="open"] { animation: dialog-sheet-in 0.28s cubic-bezier(0.32, 0.72, 0, 1); }
+.review-panel[data-state="closed"] { animation: dialog-sheet-out 0.2s ease-in forwards; }
+@media (min-width: 768px) {
+  .review-panel[data-state="open"] { animation: review-in 0.18s ease; }
+  .review-panel[data-state="closed"] { animation: review-out 0.15s ease forwards; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .dialog-overlay, .dialog-content { animation: none !important; }
+  .dialog-overlay, .dialog-content, .review-panel { animation: none !important; }
 }

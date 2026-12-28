@@ -11,18 +11,25 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: #f8fafc; color: #334155; text-align: center; padding: 24px;
     }
-    .logo { height: 56px; width: 56px; border-radius: 16px; background: #4f46e5; display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+    .logo { margin-bottom: 16px; }
     h1 { font-size: 18px; margin: 0 0 6px; color: #0f172a; }
     p { font-size: 14px; color: #64748b; max-width: 280px; margin: 0 0 20px; }
     button { background: #4f46e5; color: #fff; border: none; border-radius: 10px; padding: 10px 18px; font-size: 14px; font-weight: 600; }
   </style>
 </head>
 <body>
-  <div class="logo">
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/>
+  <svg class="logo" width="64" height="64" viewBox="0 0 512 512" aria-hidden="true">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7566ff"/><stop offset="1" stop-color="#3a1fc2"/></linearGradient>
+        <linearGradient id="coin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+      <circle cx="256" cy="182" r="104" fill="url(#coin)"/>
+      <circle cx="256" cy="182" r="87" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="7"/>
+      <path transform="translate(202 112) scale(4.5)" d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3M9 13c6.667 0 6.667-10 0-10" fill="none" stroke="#7c2d12" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M116 226h280a20 20 0 0 1 20 20v78a104 104 0 0 1-104 104H200A104 104 0 0 1 96 324v-78a20 20 0 0 1 20-20z" fill="#fff"/>
+      <path d="M188 328l48 46 90-92" fill="none" stroke="#4f46e5" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-  </div>
   <h1>You're offline</h1>
   <p>Pocketlog needs a connection to load your data. Check your network and try again.</p>
   <button onclick="location.reload()">Retry</button>

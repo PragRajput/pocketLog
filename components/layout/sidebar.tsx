@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
 import {
   LayoutDashboard, Receipt, BarChart3,
-  IndianRupee, Tag, CreditCard, Settings, LogOut,
+  Tag, CreditCard, Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Logo } from "./logo";
+import { ReviewBell } from "@/components/pay/review-center";
+import { SignOutButton } from "./sign-out-button";
 import { UserMenu } from "./user-menu";
 
 const navItems = [
@@ -39,9 +41,7 @@ export function Sidebar({ user }: SidebarProps) {
       <aside className="hidden md:flex fixed left-0 top-0 h-full w-60 bg-white border-r border-gray-100 flex-col z-30">
         {/* Logo */}
         <div className="flex items-center gap-2.5 px-5 py-5 border-b border-gray-100">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 shadow-sm">
-            <IndianRupee className="h-5 w-5 text-white" />
-          </div>
+          <Logo className="h-9 w-9 flex-shrink-0" />
           <div>
             <p className="font-bold text-gray-900 text-sm leading-tight">Pocketlog</p>
             <p className="text-xs text-gray-400 leading-tight">Personal Finance</p>
@@ -92,13 +92,12 @@ export function Sidebar({ user }: SidebarProps) {
       {/* ── Mobile top bar ──────────────────────────────── */}
       <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-gray-100 flex items-center justify-between px-4 z-30">
         <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600">
-            <IndianRupee className="h-4 w-4 text-white" />
-          </div>
+          <Logo className="h-8 w-8" />
           <span className="font-bold text-gray-900 text-sm">Pocketlog</span>
         </div>
 
         <div className="flex items-center gap-1">
+          <ReviewBell />
           <Link
             href="/settings"
             aria-label="Settings"
@@ -109,13 +108,10 @@ export function Sidebar({ user }: SidebarProps) {
           >
             <Settings className="h-5 w-5" />
           </Link>
-          <button
-            onClick={() => signOut({ callbackUrl: "/login" })}
-            aria-label="Sign out"
+          <SignOutButton
             className="p-2 rounded-lg text-gray-500 hover:text-red-500 hover:bg-gray-100 transition-colors"
-          >
-            <LogOut className="h-5 w-5" />
-          </button>
+            iconClassName="h-5 w-5"
+          />
         </div>
       </header>
 

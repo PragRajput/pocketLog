@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS "EMIPayment" (
 -- Automatic capture: phones forward bank SMS using a per-user key (stored hashed).
 ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "captureKeyHash" TEXT UNIQUE;
 ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "captureLastAt" TIMESTAMPTZ;
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "captureLastResult" TEXT;
 
 CREATE TABLE IF NOT EXISTS "DetectedPayment" (
   id TEXT PRIMARY KEY,
@@ -127,6 +128,7 @@ INSERT INTO "Category" (id, name, color, icon)
 SELECT gen_random_uuid()::text, v.name, v.color, v.icon
 FROM (VALUES
   ('Groceries', '#22c55e', 'shopping-cart'),
+  ('Food', '#b45309', 'cookie'),
   ('Dining Out', '#f97316', 'utensils'),
   ('Petrol / Fuel', '#f59e0b', 'fuel'),
   ('Auto / Cab', '#0ea5e9', 'car'),

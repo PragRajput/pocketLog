@@ -211,7 +211,7 @@ export async function createPendingPayment(data: {
             ${data.note ?? null}, ${data.paymentMethod ?? null}, ${userId}, NOW())
     RETURNING *
   `;
-  revalidatePath("/"); revalidatePath("/expenses");
+  revalidatePath("/", "layout");
   return rows[0] as PendingPayment;
 }
 
@@ -228,13 +228,13 @@ export async function confirmPendingPayment(id: string): Promise<void> {
     SELECT ${crypto.randomUUID()}, amount, description, NOW(), "categoryId", "tagId", note, "paymentMethod", "payeeVpa", "payeeName", "userId", NOW(), NOW()
     FROM moved
   `;
-  revalidatePath("/"); revalidatePath("/expenses"); revalidatePath("/reports"); revalidatePath("/tags");
+  revalidatePath("/", "layout");
 }
 
 export async function deletePendingPayment(id: string): Promise<void> {
   const userId = await requireUserId();
   await sql`DELETE FROM "PendingPayment" WHERE id = ${id} AND "userId" = ${userId}`;
-  revalidatePath("/"); revalidatePath("/expenses");
+  revalidatePath("/", "layout");
 }
 
 // Distinct payees from confirmed expenses, most-recently-used first.
