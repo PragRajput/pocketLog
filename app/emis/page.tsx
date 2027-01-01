@@ -1,265 +1,163 @@
-import { getEMIs } from "@/lib/emi-actions";
-
+import { getEMIs, type EMIWithPayments } from "@/lib/emi-actions";
 import { Header } from "@/components/layout/header";
 import { Card, CardContent } from "@/components/ui/card";
 import { EMIForm, EditEMIButton } from "@/components/emis/emi-form";
-import { MarkPaidButton, CloseEMIButton, ReopenEMIButton, DeleteEMIButton } from "@/components/emis/emi-actions-buttons";
-import { formatCurrency, getInstallmentNo, isEMIActiveForMonth } from "@/lib/utils";
-import { CreditCard, CheckCircle2 } from "lucide-react";
+import { MarkPaidButton, CloseEMIButton, ReopenEMIButton, DeleteEMIButton, EMIHistory } from "@/components/emis/emi-actions-buttons";
+import { MONTHS, MONTHS_SHORT, currentMonth, shiftMonth } from "@/lib/dates";
+import { countPaid, formatCurrency, formatDate, formatWhole, getInstallmentNo, isEMIActiveForMonth } from "@/lib/utils";
+import { CreditCard } from "lucide-react";
 
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function statusOf(emi: EMIWithPayments, paidCount: number, paidNow: boolean, installmentNo: number) {
+  if (paidCount >= emi.tenure) return { label: "Fully paid", style: "bg-emerald-50 text-emerald-800" };
+  if (paidNow) return { label: "Paid this month", style: "bg-emerald-50 text-emerald-800" };
+  if (installmentNo < 1) return { label: `Starts ${MONTHS_SHORT[emi.startMonth - 1]} ${emi.startYear}`, style: "bg-gray-100 text-gray-700" };
+  if (installmentNo > emi.tenure) return { label: "Past its last month", style: "bg-amber-50 text-amber-800" };
+  return { label: "Due this month", style: "bg-amber-50 text-amber-800" };
+}
 
 export default async function EMIsPage() {
   const emis = await getEMIs();
+  const { month, year } = currentMonth();
 
-  const now = new Date();
-  const curMonth = now.getMonth() + 1;
-  const curYear = now.getFullYear();
-
-  const active = emis.filter(e => e.status === "active");
-  const closed = emis.filter(e => e.status === "closed");
-
-  const totalMonthlyOutflow = active.reduce((s, e) => {
-    return isEMIActiveForMonth(e, curMonth, curYear) ? s + e.amount : s;
-  }, 0);
+  const active = emis.filter((e) => e.status === "active");
+  const closed = emis.filter((e) => e.status === "closed");
+  const dueNow = active.reduce((s, e) => (isEMIActiveForMonth(e, month, year) ? s + e.amount : s), 0);
+  const leftToPay = active.reduce((s, e) => s + (e.tenure - countPaid(e)) * e.amount, 0);
 
   return (
     <div>
       <Header
         title="EMIs"
-        description="Track your monthly installments and loan repayments"
+        description={active.length ? `${active.length} running` : "Your loans and monthly installments"}
         action={<EMIForm />}
       />
 
-      {/* Summary */}
       {active.length > 0 && (
-        <div className="flex gap-2 sm:gap-3 mb-6">
-          <Card className="flex-1 min-w-0">
-            <CardContent className="p-3 sm:p-5">
-              <p className="text-[11px] sm:text-xs text-gray-500 mb-1 truncate">Active EMIs</p>
-              <p className="text-base sm:text-2xl font-bold text-gray-900">{active.length}</p>
-            </CardContent>
-          </Card>
-          <Card className="flex-1 min-w-0">
-            <CardContent className="p-3 sm:p-5">
-              <p className="text-[11px] sm:text-xs text-gray-500 mb-1 truncate">
-                <span className="sm:hidden">This Month</span>
-                <span className="hidden sm:inline">Total This Month</span>
-              </p>
-              <p className="text-base sm:text-2xl font-bold text-gray-900 truncate">{formatCurrency(totalMonthlyOutflow)}</p>
-            </CardContent>
-          </Card>
-          <Card className="flex-1 min-w-0">
-            <CardContent className="p-3 sm:p-5">
-              <p className="text-[11px] sm:text-xs text-gray-500 mb-1 truncate">
-                <span className="sm:hidden">Remaining</span>
-                <span className="hidden sm:inline">Total Remaining (all EMIs)</span>
-              </p>
-              <p className="text-base sm:text-2xl font-bold text-gray-900 truncate">
-                {formatCurrency(active.reduce((s, e) => {
-                  const paidCount = e.payments.length;
-                  const remaining = Math.max(0, e.tenure - paidCount);
-                  return s + remaining * e.amount;
-                }, 0))}
-              </p>
-            </CardContent>
-          </Card>
+        <div className="mb-4 grid grid-cols-2 gap-3">
+          {[[`${MONTHS[month - 1]} total`, dueNow], ["Left to pay", leftToPay]].map(([label, value]) => (
+            <Card key={label}>
+              <CardContent className="p-4 sm:p-5">
+                <p className="text-xs text-gray-600">{label}</p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-gray-900 sm:text-2xl">{formatWhole(value as number)}</p>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       )}
 
-      {/* Empty state */}
       {emis.length === 0 && (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="h-14 w-14 rounded-2xl bg-indigo-50 flex items-center justify-center mb-4">
-              <CreditCard className="h-7 w-7 text-indigo-400" />
-            </div>
-            <p className="text-lg font-semibold text-gray-700 mb-1">No EMIs yet</p>
-            <p className="text-sm text-gray-400 mb-4 max-w-xs">
-              Add your running EMIs — car loan, home loan, phone, etc. Track payments month by month.
-            </p>
-            <EMIForm />
+        <Card className="border-dashed border-gray-300">
+          <CardContent className="flex flex-col items-center px-6 py-14 text-center">
+            <CreditCard className="h-9 w-9 text-indigo-500" />
+            <p className="mt-3 text-base font-semibold text-gray-900">No EMIs yet</p>
+            <p className="mt-1 max-w-xs text-sm text-gray-600">Add a loan and tick off each month as you pay it.</p>
           </CardContent>
         </Card>
       )}
 
-      {/* Active EMIs */}
-      {active.length > 0 && (
-        <div className="space-y-4 mb-8">
-          {active.map(emi => {
-            const installmentNo = getInstallmentNo(emi, curMonth, curYear);
-            const isThisMonthDue = isEMIActiveForMonth(emi, curMonth, curYear);
-            const thisMonthPaid = emi.payments.some(p => p.month === curMonth && p.year === curYear);
-            const paidCount = emi.payments.length;
-            const pct = Math.round((paidCount / emi.tenure) * 100);
-            const remaining = Math.max(0, emi.tenure - paidCount);
-            const endDate = (() => {
-              const d = new Date(emi.startYear, emi.startMonth - 1 + emi.tenure - 1, 1);
-              return d.toLocaleString("default", { month: "short", year: "numeric" });
-            })();
+      <div className="space-y-4">
+        {active.map((emi) => {
+          const installmentNo = getInstallmentNo(emi, month, year);
+          const due = isEMIActiveForMonth(emi, month, year);
+          const paidNow = emi.payments.some((p) => p.month === month && p.year === year);
+          const paidCount = countPaid(emi);
+          const left = emi.tenure - paidCount;
+          const end = shiftMonth(emi.startYear, emi.startMonth, emi.tenure - 1);
+          const fees = (emi.processingFee ?? 0) + (emi.gstOnFee ?? 0) + (emi.otherCharges ?? 0);
+          const status = statusOf(emi, paidCount, paidNow, installmentNo);
+          const stats: [string, string][] = [
+            ["Months left", String(left)],
+            ["Left to pay", formatWhole(left * emi.amount)],
+            ["Last installment", `${MONTHS_SHORT[end.month - 1]} ${end.year}`],
+            [fees ? "Total with fees" : "Total", formatWhole(emi.amount * emi.tenure + fees)],
+          ];
 
-            const status = thisMonthPaid
-              ? { label: "Paid this month", accent: "#10b981", iconBg: "bg-emerald-50", iconColor: "text-emerald-600", badge: "bg-emerald-50 text-emerald-700" }
-              : isThisMonthDue
-              ? { label: "Due now", accent: "#f59e0b", iconBg: "bg-amber-50", iconColor: "text-amber-600", badge: "bg-amber-50 text-amber-700" }
-              : { label: "Active", accent: "#6366f1", iconBg: "bg-indigo-50", iconColor: "text-indigo-600", badge: "bg-indigo-50 text-indigo-600" };
-
-            return (
-              <Card key={emi.id} className={`overflow-hidden transition-shadow hover:shadow-md ${isThisMonthDue && !thisMonthPaid ? "ring-1 ring-amber-200" : ""}`}>
-                <div className="h-1" style={{ backgroundColor: status.accent }} />
-                <CardContent className="p-4 sm:p-5">
-                  {/* Header: avatar + name + status + amount + actions */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className={`h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0 ${status.iconBg}`}>
-                        <CreditCard className={`h-5 w-5 ${status.iconColor}`} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-semibold text-gray-900 truncate">{emi.name}</h3>
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${status.badge}`}>
-                            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: status.accent }} />
-                            {status.label}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 flex items-baseline gap-1 flex-wrap">
-                          <span className="font-bold text-indigo-600 text-base">{formatCurrency(emi.amount)}</span>
-                          <span className="text-xs text-gray-400">/mo</span>
-                          {emi.lender && <span className="text-xs text-gray-300">·</span>}
-                          {emi.lender && <span className="text-xs text-gray-500 truncate">{emi.lender}</span>}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-0.5 rounded-xl border border-gray-200 bg-gray-50/60 p-0.5 flex-shrink-0">
-                      <EditEMIButton emi={emi} />
-                      <CloseEMIButton id={emi.id} />
-                      <DeleteEMIButton id={emi.id} />
-                    </div>
-                  </div>
-
-                  {/* Progress */}
-                  <div className="mt-4">
-                    <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-medium text-gray-600">{paidCount} of {emi.tenure} installments paid</span>
-                      <span className="font-semibold text-gray-500">{pct}%</span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-gray-100 overflow-hidden">
-                      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: pct >= 100 ? "#10b981" : "#6366f1" }} />
-                    </div>
-                  </div>
-
-                  {/* Key stats */}
-                  <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <div className="rounded-lg bg-gray-50 px-3 py-2">
-                      <p className="text-[11px] text-gray-400">Remaining</p>
-                      <p className="text-sm font-semibold text-gray-800">{remaining} mo</p>
-                    </div>
-                    <div className="rounded-lg bg-gray-50 px-3 py-2">
-                      <p className="text-[11px] text-gray-400">Balance left</p>
-                      <p className="text-sm font-semibold text-gray-800 truncate">{formatCurrency(remaining * emi.amount)}</p>
-                    </div>
-                    <div className="rounded-lg bg-gray-50 px-3 py-2">
-                      <p className="text-[11px] text-gray-400">Ends</p>
-                      <p className="text-sm font-semibold text-gray-800">{endDate}</p>
-                    </div>
-                    <div className="rounded-lg bg-gray-50 px-3 py-2">
-                      <p className="text-[11px] text-gray-400">Total loan</p>
-                      <p className="text-sm font-semibold text-gray-800 truncate">{formatCurrency(emi.amount * emi.tenure)}</p>
-                    </div>
-                  </div>
-
-                  {/* Processing fees row */}
-                  {(emi.processingFee || emi.gstOnFee || emi.otherCharges) && (() => {
-                    const totalFees = (emi.processingFee ?? 0) + (emi.gstOnFee ?? 0) + (emi.otherCharges ?? 0);
-                    const grandTotal = emi.amount * emi.tenure + totalFees;
-                    return (
-                      <div className="mt-3 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 flex flex-wrap gap-x-4 gap-y-1">
-                        {emi.processingFee ? <span className="text-xs text-gray-600">Processing fee <span className="font-semibold">{formatCurrency(emi.processingFee)}</span></span> : null}
-                        {emi.gstOnFee ? <span className="text-xs text-gray-600">GST <span className="font-semibold">{formatCurrency(emi.gstOnFee)}</span></span> : null}
-                        {emi.otherCharges ? <span className="text-xs text-gray-600">{emi.otherChargesNote || "Other"} <span className="font-semibold">{formatCurrency(emi.otherCharges)}</span></span> : null}
-                        <span className="text-xs font-bold text-amber-700 w-full sm:w-auto sm:ml-auto">Total fees {formatCurrency(totalFees)} · Grand total {formatCurrency(grandTotal)}</span>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Mark paid banner — only when due this month */}
-                  {isThisMonthDue && (
-                    <div className={`mt-4 flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 ${thisMonthPaid ? "bg-emerald-50" : "bg-amber-50"}`}>
-                      <span className={`text-xs font-medium ${thisMonthPaid ? "text-emerald-700" : "text-amber-700"}`}>
-                        {thisMonthPaid
-                          ? `Installment ${installmentNo} paid for ${MONTHS[curMonth - 1]}`
-                          : `Installment ${installmentNo} of ${emi.tenure} due this month`}
-                      </span>
-                      <MarkPaidButton
-                        emiId={emi.id} month={curMonth} year={curYear}
-                        installmentNo={installmentNo} paid={thisMonthPaid}
-                      />
-                    </div>
-                  )}
-
-                  {/* Payment history strip */}
-                  <div className="mt-4 pt-3 border-t border-gray-100">
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-xs text-gray-400">Payment history</p>
-                      <div className="flex items-center gap-2.5 text-[10px] text-gray-400">
-                        <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-emerald-200" />Paid</span>
-                        <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-amber-200 ring-1 ring-amber-400" />Now</span>
-                        <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-gray-100" />Due</span>
-                      </div>
-                    </div>
-                    <div className="flex gap-1 flex-wrap">
-                      {Array.from({ length: emi.tenure }, (_, i) => {
-                        const m = ((emi.startMonth - 1 + i) % 12) + 1;
-                        const y = emi.startYear + Math.floor((emi.startMonth - 1 + i) / 12);
-                        const isPaid = emi.payments.some(p => p.month === m && p.year === y);
-                        const isCurrent = m === curMonth && y === curYear;
-                        return (
-                          <div
-                            key={i}
-                            title={`${MONTHS[m-1]} ${y} — ${isPaid ? "Paid" : "Unpaid"}`}
-                            className={`h-5 w-5 rounded text-[9px] flex items-center justify-center font-medium
-                              ${isPaid ? "bg-emerald-100 text-emerald-700" : isCurrent ? "bg-amber-100 text-amber-700 ring-1 ring-amber-400" : "bg-gray-100 text-gray-400"}`}
-                          >
-                            {i + 1}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Closed EMIs */}
-      {closed.length > 0 && (
-        <div>
-          <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">Closed / Pre-closed</h2>
-          <div className="space-y-3">
-            {closed.map(emi => (
-              <Card key={emi.id} className="opacity-60 hover:opacity-80 transition-opacity">
-                <CardContent className="p-4 flex items-center justify-between gap-3 flex-wrap">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                      <span className="font-medium text-gray-700">{emi.name}</span>
-                      {emi.lender && <span className="text-xs text-gray-400">{emi.lender}</span>}
-                    </div>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      {formatCurrency(emi.amount)}/mo · {emi.payments.length}/{emi.tenure} paid · closed {emi.closedAt ? new Date(emi.closedAt).toLocaleDateString("en-IN") : ""}
+          return (
+            <Card key={emi.id}>
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="break-words font-semibold text-gray-900">{emi.name}</h2>
+                    <p className="mt-0.5 break-words text-sm text-gray-600">
+                      <span className="font-semibold text-gray-900">{formatCurrency(emi.amount)}</span> a month
+                      {emi.lender && `, ${emi.lender}`}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <ReopenEMIButton id={emi.id} />
-                    <DeleteEMIButton id={emi.id} />
+                  <div className="-mr-2 -mt-1.5 flex flex-shrink-0">
+                    <EditEMIButton emi={emi} />
+                    <CloseEMIButton emi={{ id: emi.id, name: emi.name }} />
+                    <DeleteEMIButton emi={{ id: emi.id, name: emi.name }} />
                   </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${status.style}`}>{status.label}</span>
+                  <span className="text-xs text-gray-600">{paidCount} of {emi.tenure} paid</span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-100">
+                  <div
+                    className={`h-full rounded-full ${left ? "bg-indigo-600" : "bg-emerald-600"}`}
+                    style={{ width: `${(paidCount / emi.tenure) * 100}%` }}
+                  />
+                </div>
+
+                <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">
+                  {stats.map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-xs text-gray-600">{label}</dt>
+                      <dd className="mt-0.5 text-sm font-semibold tabular-nums text-gray-900">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+
+                {fees > 0 && (
+                  <p className="mt-3 text-xs text-gray-600">
+                    Fees: {[
+                      emi.processingFee && `processing ${formatCurrency(emi.processingFee)}`,
+                      emi.gstOnFee && `GST ${formatCurrency(emi.gstOnFee)}`,
+                      emi.otherCharges && `${emi.otherChargesNote || "other"} ${formatCurrency(emi.otherCharges)}`,
+                    ].filter(Boolean).join(", ")}
+                  </p>
+                )}
+                {emi.note && <p className="mt-2 whitespace-pre-wrap break-words text-xs text-gray-600">{emi.note}</p>}
+
+                {due && (
+                  <div className={`mt-4 flex items-center justify-between gap-3 rounded-xl py-2 pl-3 pr-2 text-sm ${paidNow ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>
+                    <span className="min-w-0">{MONTHS[month - 1]}: installment {installmentNo} {paidNow ? "paid" : "is due"}</span>
+                    <MarkPaidButton emiId={emi.id} month={month} year={year} installmentNo={installmentNo} paid={paidNow} />
+                  </div>
+                )}
+
+                <EMIHistory emi={{ id: emi.id, startMonth: emi.startMonth, startYear: emi.startYear, tenure: emi.tenure, payments: emi.payments.map((p) => ({ month: p.month, year: p.year })) }} />
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {closed.length > 0 && (
+        <section className="mt-8">
+          <h2 className="mb-3 text-sm font-semibold text-gray-700">Closed</h2>
+          <Card>
+            <ul className="divide-y divide-gray-100">
+              {closed.map((emi) => (
+                <li key={emi.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="break-words text-sm font-medium text-gray-900">{emi.name}</p>
+                    <p className="mt-0.5 text-xs text-gray-600">
+                      {formatCurrency(emi.amount)} a month{emi.lender && `, ${emi.lender}`}. {countPaid(emi)} of {emi.tenure} paid
+                      {emi.closedAt && `, closed ${formatDate(emi.closedAt)}`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <ReopenEMIButton emi={{ id: emi.id, name: emi.name }} />
+                    <DeleteEMIButton emi={{ id: emi.id, name: emi.name }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
       )}
     </div>
   );

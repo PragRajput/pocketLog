@@ -19,8 +19,13 @@ export async function getDetectedPayments(): Promise<DetectedPayment[]> {
   ` as DetectedPayment[];
 }
 
-export async function confirmDetectedPayment(id: string, data: { description: string; categoryId: string | null }) {
+export async function confirmDetectedPayment(id: string, data: {
+  amount: number; description: string; categoryId: string | null; tagId: string | null;
+  paymentMethod: string | null; note: string | null;
+  date?: Date; // only when changed: otherwise the moment the SMS arrived is kept
+}) {
   const userId = await requireUserId();
+  if (!(data.amount > 0)) throw new Error("Amount must be more than zero");
   const expenseId = crypto.randomUUID();
   // One statement, so a double tap can't log it twice.
   await sql`
@@ -28,9 +33,11 @@ export async function confirmDetectedPayment(id: string, data: { description: st
       UPDATE "DetectedPayment" SET status = 'logged', "expenseId" = ${expenseId}, "rawText" = NULL
       WHERE id = ${id} AND "userId" = ${userId} AND status = 'new' RETURNING *
     )
-    INSERT INTO "Expense" (id, amount, description, date, "categoryId", "paymentMethod", "payeeName", "userId", "createdAt", "updatedAt")
-    SELECT ${expenseId}, amount, COALESCE(NULLIF(${data.description.trim()}, ''), description), "createdAt"::timestamp,
-           ${data.categoryId}, "paymentMethod", merchant, "userId", NOW(), NOW()
+    INSERT INTO "Expense" (id, amount, description, date, "categoryId", "tagId", note, "paymentMethod", "payeeName", "userId", "createdAt", "updatedAt")
+    SELECT ${expenseId}, ${data.amount}::float8, COALESCE(NULLIF(${data.description.trim()}, ''), description),
+           COALESCE(${data.date ?? null}::timestamp, "createdAt" AT TIME ZONE 'UTC'),
+           ${data.categoryId}, (SELECT id FROM "Tag" WHERE id = ${data.tagId} AND "userId" = ${userId}),
+           ${data.note}, ${data.paymentMethod}, merchant, "userId", NOW(), NOW()
     FROM done
   `;
   revalidatePath("/", "layout");

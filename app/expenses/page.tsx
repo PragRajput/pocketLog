@@ -2,12 +2,13 @@ import { getExpenses, getCategories, getTags, getRecentPayees } from "@/lib/acti
 import { Header } from "@/components/layout/header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ExpenseForm } from "@/components/expenses/expense-form";
-import { EditExpenseButton } from "@/components/expenses/expense-form";
+import { Initial, TagChip } from "@/components/ui/color-label";
+import { ExpenseForm, EditExpenseButton } from "@/components/expenses/expense-form";
 import { DeleteExpenseButton } from "@/components/expenses/delete-expense-button";
 import { ExpenseFilters } from "@/components/expenses/expense-filters";
 import { UpiPayDialog } from "@/components/pay/upi-pay-dialog";
 import { ScanPayFab } from "@/components/pay/scan-pay-fab";
+import { endOfDay, isDayKey, startOfDay } from "@/lib/dates";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 interface SearchParams {
@@ -29,8 +30,8 @@ export default async function ExpensesPage({ searchParams }: Props) {
       tagId: sp.tagId,
       tagMode: sp.tagMode === "ne" ? "ne" : "eq",
       search: sp.search,
-      from: sp.from ? new Date(sp.from) : undefined,
-      to: sp.to ? new Date(sp.to) : undefined,
+      from: isDayKey(sp.from) ? startOfDay(sp.from) : undefined,
+      before: isDayKey(sp.to) ? endOfDay(sp.to) : undefined,
     }),
     getCategories(),
     getTags(),
@@ -38,91 +39,64 @@ export default async function ExpensesPage({ searchParams }: Props) {
   ]);
 
   const total = expenses.reduce((s, e) => s + e.amount, 0);
+  const filtered = !!(sp.categoryId || sp.tagId || sp.search || sp.from || sp.to);
 
   return (
     <div>
       <Header
         title="Expenses"
-        description={`${expenses.length} expense${expenses.length !== 1 ? "s" : ""} · ${formatCurrency(total)} total`}
+        description={`${expenses.length} ${expenses.length === 1 ? "expense" : "expenses"}, ${formatCurrency(total)} in total`}
         action={
-          <div className="flex items-center gap-2">
+          <>
             <div className="hidden md:block">
               <UpiPayDialog categories={categories} tags={tags} recentPayees={recentPayees} />
             </div>
             <ExpenseForm categories={categories} tags={tags} />
-          </div>
+          </>
         }
       />
-
-      <ScanPayFab categories={categories} tags={tags} recentPayees={recentPayees} />
 
       <ExpenseFilters categories={categories} tags={tags} />
 
       <Card>
         <CardContent className="p-0">
           {expenses.length === 0 ? (
-            <div className="py-16 text-center">
-              <p className="text-gray-400 text-sm">No expenses found.</p>
+            <div className="px-6 py-16 text-center">
+              <p className="font-semibold text-gray-900">{filtered ? "No matches" : "No expenses yet"}</p>
+              <p className="mt-1 text-sm text-gray-600">
+                {filtered ? "Try a different search, or clear the filters." : "Add your first one and it will show up here."}
+              </p>
             </div>
           ) : (
-            <div>
+            <ul className="divide-y divide-gray-100">
               {expenses.map((e) => (
-                <div
-                  key={e.id}
-                  className="flex items-start sm:items-center justify-between px-4 sm:px-5 py-3.5 border-b border-gray-50 last:border-0 hover:bg-gray-50/50 transition-colors gap-3"
-                >
-                  {/* Left: avatar + details */}
-                  <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
-                    <div
-                      className="h-9 w-9 rounded-lg flex-shrink-0 flex items-center justify-center text-white font-semibold text-sm mt-0.5 sm:mt-0"
-                      style={{ backgroundColor: e.category?.color ?? "#94a3b8" }}
-                    >
-                      {e.description[0]?.toUpperCase() ?? "?"}
+                <li key={e.id} className="flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-gray-50/60 sm:items-center sm:px-5">
+                  <Initial text={e.description} color={e.category?.color} />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">{e.description}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs text-gray-600">{formatDate(e.date)}</span>
+                      {e.category && <Badge variant="secondary" className="px-2 text-[11px]">{e.category.name}</Badge>}
+                      {e.paymentMethod && <Badge variant="secondary" className="px-2 text-[11px]">{e.paymentMethod}</Badge>}
+                      {e.tag && <TagChip name={e.tag.name} color={e.tag.color} />}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                        <p className="text-sm font-medium text-gray-800">{e.description}</p>
-                        {e.tag && (
-                          <span
-                            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium text-white flex-shrink-0"
-                            style={{ backgroundColor: e.tag.color }}
-                          >
-                            #{e.tag.name}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs text-gray-400">{formatDate(e.date)}</span>
-                        {e.category && (
-                          <Badge variant="secondary" className="text-[10px] py-0 px-1.5 flex-shrink-0">
-                            {e.category.name}
-                          </Badge>
-                        )}
-                        {e.paymentMethod && (
-                          <span className="text-[10px] font-medium py-0.5 px-1.5 rounded-full flex-shrink-0 bg-slate-100 text-slate-600 border border-slate-200">
-                            {e.paymentMethod}
-                          </span>
-                        )}
-                        {e.note && <span className="text-xs text-gray-400 italic truncate hidden sm:inline">· {e.note}</span>}
-                      </div>
-                    </div>
+                    {e.note && <p className="mt-1 line-clamp-2 break-words text-xs text-gray-600">{e.note}</p>}
                   </div>
-                  {/* Right: amount + actions */}
-                  <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 flex-shrink-0">
-                    <span className="text-sm font-bold text-gray-900">
-                      {formatCurrency(e.amount)}
-                    </span>
-                    <div className="flex items-center gap-0.5">
+                  <div className="flex flex-shrink-0 flex-col items-end gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+                    <span className="text-sm font-bold tabular-nums text-gray-900">{formatCurrency(e.amount)}</span>
+                    <div className="-mr-2 flex items-center">
                       <EditExpenseButton expense={e} categories={categories} tags={tags} />
-                      <DeleteExpenseButton id={e.id} />
+                      <DeleteExpenseButton expense={{ id: e.id, description: e.description, amount: e.amount }} />
                     </div>
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </CardContent>
       </Card>
+
+      <ScanPayFab categories={categories} tags={tags} recentPayees={recentPayees} />
     </div>
   );
 }

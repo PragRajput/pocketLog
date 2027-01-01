@@ -2,146 +2,87 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
+import { Field, FormActions } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger,
 } from "@/components/ui/dialog";
 import { createTag, updateTag } from "@/lib/actions";
-import { toast } from "@/lib/toast";
-import { Plus, Pencil } from "lucide-react";
+import { toast, toastFailed } from "@/lib/toast";
+import { Loader2, Plus, Pencil } from "lucide-react";
 
-const TAG_COLORS = [
-  "#0ea5e9", "#6366f1", "#8b5cf6", "#ec4899", "#ef4444",
-  "#f97316", "#eab308", "#22c55e", "#14b8a6", "#64748b",
-];
+interface TagData { id: string; name: string; color: string; note: string | null }
 
-interface TagData {
-  id: string; name: string; color: string; note: string | null;
-}
-
-interface TagFormProps {
-  tag?: TagData;
-  trigger?: React.ReactNode;
-}
-
-export function TagForm({ tag, trigger }: TagFormProps) {
-  const isEdit = !!tag;
-  const [open, setOpen] = useState(false);
+function TagFields({ tag, onDone }: { tag?: TagData; onDone: () => void }) {
   const [isPending, startTransition] = useTransition();
   const [name, setName] = useState(tag?.name ?? "");
-  const [color, setColor] = useState(tag?.color ?? TAG_COLORS[0]);
+  const [color, setColor] = useState(tag?.color ?? "#0ea5e9");
   const [note, setNote] = useState(tag?.note ?? "");
   const [error, setError] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    const clean = name.trim();
+    if (!clean) return;
     setError("");
 
     startTransition(async () => {
       try {
-        if (isEdit) {
-          await updateTag(tag.id, { name: name.trim(), color, note: note.trim() || null });
-          toast({ title: "Tag updated", description: name.trim(), variant: "success" });
-        } else {
-          await createTag({ name: name.trim(), color, note: note.trim() || undefined });
-          toast({ title: "Tag created", description: name.trim(), variant: "success" });
-          setName("");
-          setColor(TAG_COLORS[0]);
-          setNote("");
-        }
-        setOpen(false);
+        const taken = tag
+          ? !(await updateTag(tag.id, { name: clean, color, note: note.trim() || null }))
+          : (await createTag({ name: clean, color, note: note.trim() || undefined })).existed;
+        if (taken) { setError("You already have a tag with this name."); return; }
+        toast({ title: tag ? "Tag updated" : "Tag added", description: clean, variant: "success" });
+        onDone();
       } catch {
-        setError("A tag with this name already exists.");
+        toastFailed("save the tag");
       }
     });
   }
 
   return (
+    <form onSubmit={handleSubmit} className="mt-2 space-y-4">
+      <Field label="Name" htmlFor="tagname">
+        <Input
+          id="tagname" placeholder="Goa trip" value={name} maxLength={60} aria-invalid={!!error} aria-describedby="tagname-error"
+          pattern=".*\S.*" title="Give the tag a name" onChange={(e) => { setName(e.target.value); setError(""); }} required autoFocus
+        />
+        <p id="tagname-error" role="alert" className="text-sm text-red-600 empty:hidden">{error}</p>
+      </Field>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-gray-700">Colour</p>
+        <ColorPicker value={color} onChange={setColor} />
+      </div>
+
+      <Field label="Note" htmlFor="tagnote" optional>
+        <Textarea id="tagnote" placeholder="Budget ₹15,000" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
+      </Field>
+
+      <FormActions>
+        <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
+        <Button type="submit" disabled={isPending}>
+          {isPending && <Loader2 size={15} className="animate-spin" />}
+          {tag ? "Save changes" : "Add tag"}
+        </Button>
+      </FormActions>
+    </form>
+  );
+}
+
+export function TagForm({ tag, trigger }: { tag?: TagData; trigger?: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button>
-            <Plus size={16} />
-            New Tag
-          </Button>
-        )}
-      </DialogTrigger>
+      <DialogTrigger asChild>{trigger ?? <Button><Plus size={16} /> New tag</Button>}</DialogTrigger>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit Tag" : "Create New Tag"}</DialogTitle>
-          <DialogDescription className="sr-only">
-            Name your tag, pick a color, and optionally add a note.
-          </DialogDescription>
+          <DialogTitle>{tag ? "Edit tag" : "New tag"}</DialogTitle>
+          <DialogDescription className="sr-only">Name, colour and note.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 mt-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="tagname">Tag Name</Label>
-            <Input
-              id="tagname"
-              placeholder="e.g. RO Purifier, Bike Repair, Laptop"
-              value={name}
-              onChange={(e) => { setName(e.target.value); setError(""); }}
-              required
-              autoFocus
-            />
-            {error && <p className="text-xs text-red-500">{error}</p>}
-            <p className="text-xs text-gray-400">
-              Use this to group multiple payments for the same item across any date or category.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Color</Label>
-            <div className="flex gap-2 flex-wrap">
-              {TAG_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  className="h-8 w-8 rounded-full transition-transform hover:scale-110"
-                  style={{
-                    backgroundColor: c,
-                    outline: color === c ? `3px solid ${c}` : "none",
-                    outlineOffset: "2px",
-                  }}
-                />
-              ))}
-            </div>
-            {name && (
-              <div className="mt-2">
-                <span
-                  className="inline-flex items-center rounded-full px-3 py-1 text-sm font-medium text-white"
-                  style={{ backgroundColor: color }}
-                >
-                  # {name}
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="tagnote">Note (optional)</Label>
-            <Textarea
-              id="tagnote"
-              placeholder="e.g. Total budget ₹15,000 · paid in 3 installments"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={2}
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isPending} style={{ backgroundColor: color }}>
-              {isPending ? "Saving..." : isEdit ? "Save Changes" : "Create Tag"}
-            </Button>
-          </div>
-        </form>
+        <TagFields tag={tag} onDone={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
@@ -152,8 +93,8 @@ export function EditTagButton({ tag }: { tag: TagData }) {
     <TagForm
       tag={tag}
       trigger={
-        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-indigo-600">
-          <Pencil size={14} />
+        <Button variant="ghost" size="icon" aria-label={`Edit ${tag.name}`} className="h-9 w-9 text-gray-500 hover:text-indigo-600">
+          <Pencil size={15} />
         </Button>
       }
     />

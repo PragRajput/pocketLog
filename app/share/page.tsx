@@ -21,8 +21,8 @@ export default async function SharePage({ searchParams }: Props) {
   return (
     <div>
       <Header
-        title="Log payment"
-        description="Captured from another app — check the details and save."
+        title="Add expense"
+        description={shared ? "Check the details from your message, then save." : undefined}
       />
       <ShareExpenseForm
         categories={categories}

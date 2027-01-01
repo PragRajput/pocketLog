@@ -1,191 +1,157 @@
 "use client";
 
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import { X, Search, SlidersHorizontal } from "lucide-react";
-import { useCallback, useState, useTransition } from "react";
+import { Field } from "@/components/ui/field";
+import { ColorLabel } from "@/components/ui/color-label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CategorySelect, type CategoryOption } from "@/components/fields/category-select";
+import type { TagOption } from "@/components/fields/tag-select";
+import { cn } from "@/lib/utils";
+import { Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 
-interface Category { id: string; name: string }
-interface Tag { id: string; name: string; color: string }
+// Phones show today's date in an empty date box, as if the filter were on.
+function DateFilter({ id, value, ...props }: { id: string; value: string; min?: string; max?: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) {
+  return (
+    <div className="relative">
+      <Input id={id} type="date" value={value} data-empty={!value || undefined} className="peer" {...props} />
+      {!value && <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base text-gray-900 peer-focus:hidden md:text-sm">Any date</span>}
+    </div>
+  );
+}
 
-interface Props { categories: Category[]; tags: Tag[] }
+const PANEL_KEYS = ["tagId", "categoryId", "from", "to"];
+const FILTER_KEYS = ["search", "tagMode", ...PANEL_KEYS];
 
-export function ExpenseFilters({ categories, tags }: Props) {
+export function ExpenseFilters({ categories, tags }: { categories: CategoryOption[]; tags: TagOption[] }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [, startTransition] = useTransition();
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const params = useSearchParams();
+  const [isPending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false); // phones only; always shown on wider screens
 
-  const update = useCallback(
-    (key: string, value: string | null) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (value) params.set(key, value);
-      else params.delete(key);
-      startTransition(() => router.push(`/expenses?${params.toString()}`));
-    },
-    [router, searchParams]
-  );
+  // The latest filters, including ones still loading, so quick changes don't undo each other.
+  const latest = useRef(new URLSearchParams(params));
+  useEffect(() => { latest.current = new URLSearchParams(params); }, [params]);
 
-  const updateMany = useCallback(
-    (entries: Record<string, string | null>) => {
-      const params = new URLSearchParams(searchParams.toString());
-      for (const [key, value] of Object.entries(entries)) {
-        if (value) params.set(key, value);
-        else params.delete(key);
-      }
-      startTransition(() => router.push(`/expenses?${params.toString()}`));
-    },
-    [router, searchParams]
-  );
+  const urlSearch = params.get("search") ?? "";
+  const [search, setSearch] = useState(urlSearch);
+  const [sent, setSent] = useState(urlSearch);
+  const [seen, setSeen] = useState(urlSearch);
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(typing.current), []);
 
-  const hasFilters = searchParams.size > 0;
-  const advancedCount = ["tagId", "categoryId", "from", "to"].filter(
-    (k) => searchParams.has(k)
-  ).length;
+  // The search changed from outside this box (Clear, Back, or ⌘K).
+  if (urlSearch !== seen) {
+    setSeen(urlSearch);
+    if (urlSearch !== sent) { setSearch(urlSearch); setSent(urlSearch); }
+  }
 
-  const tagId = searchParams.get("tagId") ?? "all";
-  const tagMode = searchParams.get("tagMode") === "ne" ? "ne" : "eq";
+  function apply(changes: Record<string, string | null>) {
+    const next = new URLSearchParams(latest.current);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    latest.current = next;
+    // Replace, so Back leaves the page instead of undoing filters one by one.
+    startTransition(() => router.replace(next.size ? `/expenses?${next}` : "/expenses", { scroll: false }));
+  }
 
-  const filterSelects = (
-    <>
-      {tags.length > 0 && (
-        <div className="flex gap-2 w-full md:w-auto col-span-2">
-          <Select value={tagMode} onValueChange={(v) => update("tagMode", v === "ne" ? "ne" : null)}>
-            <SelectTrigger className="w-[88px] flex-shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="eq">Tag is</SelectItem>
-              <SelectItem value="ne">is not</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select
-            value={tagId}
-            onValueChange={(v) =>
-              updateMany(v === "all" ? { tagId: null, tagMode: null } : { tagId: v })
-            }
-          >
-            <SelectTrigger className="flex-1 md:w-44">
-              <SelectValue placeholder="All Tags" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Tags</SelectItem>
-              {tags.map((t) => (
-                <SelectItem key={t.id} value={t.id}>
-                  <span className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full flex-shrink-0" style={{ backgroundColor: t.color }} />
-                    #{t.name}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
+  function type(value: string) {
+    setSearch(value);
+    clearTimeout(typing.current);
+    typing.current = setTimeout(() => { setSent(value.trim()); apply({ search: value.trim() || null }); }, 300);
+  }
 
-      <Select
-        value={searchParams.get("categoryId") ?? "all"}
-        onValueChange={(v) => update("categoryId", v === "all" ? null : v)}
-      >
-        <SelectTrigger className="w-full md:w-44">
-          <SelectValue placeholder="All Categories" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All Categories</SelectItem>
-          {categories.map((c) => (
-            <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+  function clear() {
+    clearTimeout(typing.current);
+    setSearch(""); setSent("");
+    apply(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])));
+  }
 
-      <div className="flex gap-2 w-full md:w-auto">
-        <Input
-          type="date"
-          className="flex-1 md:w-36"
-          value={searchParams.get("from") ?? ""}
-          onChange={(e) => update("from", e.target.value || null)}
-        />
-        <Input
-          type="date"
-          className="flex-1 md:w-36"
-          value={searchParams.get("to") ?? ""}
-          onChange={(e) => update("to", e.target.value || null)}
-        />
-      </div>
-    </>
-  );
+  const count = PANEL_KEYS.filter((k) => params.has(k)).length;
+  const hasFilters = FILTER_KEYS.some((k) => params.has(k));
+  const tagId = params.get("tagId");
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
 
   return (
-    <div className="mb-5">
-      {/* Search row — always visible */}
-      <div className="flex gap-2 mb-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+    <div className="mb-5 space-y-3">
+      <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          {isPending
+            ? <Loader2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-indigo-600" />
+            : <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />}
           <Input
-            placeholder="Search expenses or tags…"
-            className="pl-9"
-            defaultValue={searchParams.get("search") ?? ""}
-            onChange={(e) => {
-              const v = e.target.value;
-              setTimeout(() => update("search", v || null), 350);
-            }}
+            type="search" aria-label="Search expenses" placeholder="Search by name, note or tag" enterKeyHint="search"
+            className="pl-9" value={search} onChange={(e) => type(e.target.value)}
           />
         </div>
-
-        {/* Mobile: toggle button for advanced filters */}
         <Button
-          variant="outline"
-          size="icon"
-          className="md:hidden flex-shrink-0 relative"
-          onClick={() => setShowAdvanced((v) => !v)}
-          aria-label="Toggle filters"
+          variant="outline" size="icon" className="relative md:hidden"
+          aria-label={count ? `Filters, ${count} on` : "Filters"} aria-expanded={open} onClick={() => setOpen((v) => !v)}
         >
-          <SlidersHorizontal size={16} />
-          {advancedCount > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center font-bold">
-              {advancedCount}
+          <SlidersHorizontal size={18} />
+          {count > 0 && (
+            <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-indigo-600 px-1 text-[11px] font-bold text-white">
+              {count}
             </span>
           )}
         </Button>
-
         {hasFilters && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => router.push("/expenses")}
-            className="flex-shrink-0 text-gray-400 hover:text-red-500"
-            aria-label="Clear filters"
-          >
-            <X size={16} />
+          <Button variant="ghost" className="flex-shrink-0 px-3" aria-label="Clear filters" onClick={clear}>
+            <X size={16} /> <span className="hidden md:inline">Clear</span>
           </Button>
         )}
       </div>
 
-      {/* Mobile: collapsible advanced filters */}
-      {showAdvanced && (
-        <div className="md:hidden grid grid-cols-2 gap-2 mb-2">
-          {filterSelects}
-        </div>
-      )}
-
-      {/* Desktop: always-visible filter row */}
-      <div className="hidden md:flex items-center gap-3 flex-wrap">
-        {filterSelects}
-        {hasFilters && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => router.push("/expenses")}
-            className="text-gray-500"
-          >
-            <X size={14} />
-            Clear
-          </Button>
+      <div
+        className={cn(
+          open ? "grid" : "hidden",
+          "grid-cols-2 gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid md:border-0 lg:grid-cols-4 md:bg-transparent md:p-0",
         )}
+      >
+        <Field label="Category" htmlFor="filter-category" className="col-span-2 lg:col-span-1">
+          <CategorySelect
+            id="filter-category" noneLabel="All categories" categories={categories}
+            value={params.get("categoryId") ?? ""} onChange={(v) => apply({ categoryId: v || null })}
+          />
+        </Field>
+
+        <Field label="Tag" htmlFor="filter-tag" className="col-span-2 lg:col-span-1">
+          <div className="flex gap-2">
+            {tagId && (
+              <Select value={params.get("tagMode") === "ne" ? "ne" : "eq"} onValueChange={(v) => apply({ tagMode: v === "ne" ? "ne" : null })}>
+                <SelectTrigger aria-label="Match" className="w-24 flex-shrink-0"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="eq">Is</SelectItem>
+                  <SelectItem value="ne">Is not</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+            <Select
+              value={tagId ?? "all"} disabled={!tags.length}
+              onValueChange={(v) => apply(v === "all" ? { tagId: null, tagMode: null } : { tagId: v })}
+            >
+              <SelectTrigger id="filter-tag"><SelectValue placeholder="All tags" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{tags.length ? "All tags" : "No tags yet"}</SelectItem>
+                {tags.map((t) => (
+                  <SelectItem key={t.id} value={t.id}><ColorLabel color={t.color}>{t.name}</ColorLabel></SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </Field>
+
+        <Field label="From" htmlFor="filter-from">
+          <DateFilter id="filter-from" max={to || undefined} value={from} onChange={(e) => apply({ from: e.target.value || null })} />
+        </Field>
+        <Field label="To" htmlFor="filter-to">
+          <DateFilter id="filter-to" min={from || undefined} value={to} onChange={(e) => apply({ to: e.target.value || null })} />
+        </Field>
       </div>
     </div>
   );

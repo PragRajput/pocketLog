@@ -4,36 +4,39 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { deleteExpense } from "@/lib/actions";
-import { toast } from "@/lib/toast";
+import { toast, toastFailed } from "@/lib/toast";
+import { formatCurrency } from "@/lib/utils";
 import { Trash2 } from "lucide-react";
 
-export function DeleteExpenseButton({ id }: { id: string }) {
+export function DeleteExpenseButton({ expense }: { expense: { id: string; description: string; amount: number } }) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function handleConfirm() {
     startTransition(async () => {
-      await deleteExpense(id);
-      setOpen(false);
-      toast({ title: "Expense deleted", variant: "info" });
+      try {
+        await deleteExpense(expense.id);
+        setOpen(false);
+        toast({ title: "Expense deleted", variant: "info" });
+      } catch {
+        toastFailed("delete the expense");
+      }
     });
   }
 
   return (
     <>
       <Button
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 text-gray-400 hover:text-red-500"
-        onClick={() => setOpen(true)}
+        variant="ghost" size="icon" aria-label={`Delete ${expense.description}`}
+        className="h-9 w-9 text-gray-500 hover:text-red-600" onClick={() => setOpen(true)}
       >
-        <Trash2 size={14} />
+        <Trash2 size={15} />
       </Button>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}
-        title="Delete expense?"
-        description="This will permanently remove this expense. This action cannot be undone."
+        title="Delete this expense?"
+        description={`${expense.description}, ${formatCurrency(expense.amount)}. You can't undo this.`}
         confirmLabel="Delete"
         onConfirm={handleConfirm}
         isPending={isPending}

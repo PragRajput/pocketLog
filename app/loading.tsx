@@ -13,7 +13,7 @@ export default function DashboardLoading() {
       </div>
 
       {/* Stats cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="rounded-xl border border-gray-100 bg-white p-5">
             <div className="flex items-start justify-between">
@@ -36,24 +36,13 @@ export default function DashboardLoading() {
         </div>
         <div className="rounded-xl border border-gray-100 bg-white p-5">
           <Skeleton className="h-4 w-32 mb-4" />
-          <Skeleton className="h-48 w-full rounded-full" />
+          <Skeleton className="h-48 w-full" />
         </div>
       </div>
 
-      {/* Bottom row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-gray-100 bg-white p-5 space-y-3">
-          <Skeleton className="h-4 w-28" />
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-10 w-full" />
-          ))}
-        </div>
-        <div className="lg:col-span-2 rounded-xl border border-gray-100 bg-white p-5 space-y-3">
-          <Skeleton className="h-4 w-36" />
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
+      <div className="space-y-3 rounded-xl border border-gray-100 bg-white p-5">
+        <Skeleton className="h-4 w-36" />
+        {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
       </div>
     </div>
   );

@@ -12,12 +12,9 @@ export default function ExpensesLoading() {
       </div>
 
       {/* Filter bar */}
-      <div className="flex gap-3 mb-5 flex-wrap">
-        <Skeleton className="h-9 flex-1 min-w-48" />
-        <Skeleton className="h-9 w-40" />
-        <Skeleton className="h-9 w-44" />
-        <Skeleton className="h-9 w-36" />
-        <Skeleton className="h-9 w-36" />
+      <div className="mb-5 space-y-3">
+        <div className="flex gap-2"><Skeleton className="h-11 flex-1 md:h-9" /><Skeleton className="h-11 w-11 md:hidden" /></div>
+        <Skeleton className="hidden h-14 w-full md:block" />
       </div>
 
       {/* List */}

@@ -19,8 +19,9 @@ export function Toaster() {
 
   if (toasts.length === 0) return null;
 
+  // On phones it sits under the top bar and lets taps through, so it never blocks a button.
   return (
-    <div className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] md:top-auto md:bottom-4 z-[100] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm">
+    <div role="status" className="pointer-events-none md:pointer-events-auto fixed right-4 top-16 md:top-auto md:bottom-4 z-[100] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm">
       {toasts.map((t) => (
         <div
           key={t.id}
@@ -40,7 +41,8 @@ export function Toaster() {
           </div>
           <button
             onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
-            className="text-gray-300 hover:text-gray-500 flex-shrink-0"
+            aria-label="Close message"
+            className="-m-1.5 hidden flex-shrink-0 rounded-lg md:block p-1.5 text-gray-500 hover:bg-gray-100"
           >
             <X className="h-4 w-4" />
           </button>

@@ -16,6 +16,11 @@ export function toast(data: Omit<ToastPayload, "id">) {
   subs.forEach((fn) => fn({ ...data, id }));
 }
 
+/** For a save or delete that didn't reach the server. */
+export function toastFailed(action = "save that") {
+  toast({ title: `Couldn't ${action}`, description: "Check your connection and try again.", variant: "error" });
+}
+
 export function subscribeToast(fn: Subscriber) {
   subs.add(fn);
   return () => { subs.delete(fn); };

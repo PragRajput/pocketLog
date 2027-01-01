@@ -1,52 +1,49 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { dayKey } from "@/lib/dates";
 import { Download } from "lucide-react";
-import { format } from "date-fns";
 
 interface Expense {
   amount: number;
   description: string;
   date: Date;
-  note?: string | null;
-  category?: { name: string } | null;
+  note: string | null;
+  paymentMethod: string | null;
+  category: { name: string } | null;
+  tag: { name: string } | null;
 }
 
-interface Props {
-  expenses: Expense[];
-  month: string;
-}
+// Names can come from an SMS. A leading = + - or @ would run as a formula in Excel.
+const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
 
-export function ExportButton({ expenses, month }: Props) {
+export function ExportButton({ expenses, month }: { expenses: Expense[]; month: string }) {
   function handleExport() {
     const rows = [
-      ["Date", "Description", "Amount (₹)", "Category", "Note"],
+      ["Date", "Description", "Amount (₹)", "Category", "Tag", "Paid with", "Note"],
       ...expenses.map((e) => [
-        format(new Date(e.date), "dd/MM/yyyy"),
+        dayKey(e.date).split("-").reverse().join("/"),
         e.description,
         e.amount.toFixed(2),
         e.category?.name ?? "",
+        e.tag?.name ?? "",
+        e.paymentMethod ?? "",
         e.note ?? "",
       ]),
     ];
-
-    const csv = rows
-      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
+    // Excel needs the leading mark to read ₹ and Indian languages correctly.
+    const csv = "\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `expenses-${month.replace(/ /g, "-")}.csv`;
+    a.download = `pocketlog-${month.toLowerCase().replace(/ /g, "-")}.csv`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000); // iPhones read it after the click returns
   }
 
   return (
-    <Button variant="outline" onClick={handleExport}>
-      <Download size={15} />
-      Export CSV
+    <Button variant="outline" onClick={handleExport} disabled={!expenses.length}>
+      <Download size={15} /> Export
     </Button>
   );
 }

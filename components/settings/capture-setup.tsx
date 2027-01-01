@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { createCaptureKey, removeCaptureKey } from "@/lib/capture-actions";
-import { toast } from "@/lib/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { formatWhen } from "@/lib/dates";
+import { toast, toastFailed } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Copy } from "lucide-react";
 
@@ -30,11 +32,11 @@ function CopyField({ label, value }: { label: string; value: string }) {
 }
 
 function statusText(lastAt: Date, result: string | null) {
-  const when = new Date(lastAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
-  if (result === "empty") return `Your phone connected on ${when}, but sent no message text. That's normal if you tapped play. If a real SMS arrived, set the value of “text” to Shortcut Input.`;
-  if (result === "ignored") return `Your phone sent a message on ${when}, but it didn't look like a payment you made, so it was skipped.`;
-  if (!result) return `Your phone last connected on ${when}.`;
-  return `Working. Last message received ${when}.`;
+  const when = formatWhen(lastAt);
+  if (result === "empty") return `Last contact: ${when}. The message had no text, which is normal if you tapped play in Shortcuts. If it was a real SMS, set the value of “text” to Shortcut Input.`;
+  if (result === "ignored") return `Last message: ${when}. It wasn't a payment, so it was skipped.`;
+  if (!result) return `Last contact: ${when}.`;
+  return `Working. Last payment SMS: ${when}.`;
 }
 
 const STEPS = {
@@ -64,6 +66,18 @@ export function CaptureSetup({ url, connected, lastAt, lastResult }: Props) {
   const [key, setKey] = useState<string | null>(null);
   const [phone, setPhone] = useState<keyof typeof STEPS>("iPhone");
   const [isPending, startTransition] = useTransition();
+  const [asking, setAsking] = useState<"replace" | "off" | null>(null);
+
+  function createKey() {
+    startTransition(async () => {
+      try { setKey(await createCaptureKey()); setAsking(null); } catch { toastFailed("make a new key"); }
+    });
+  }
+  function turnOff() {
+    startTransition(async () => {
+      try { await removeCaptureKey(); setKey(null); setAsking(null); } catch { toastFailed("turn it off"); }
+    });
+  }
 
   return (
     <div className="space-y-4">
@@ -72,34 +86,42 @@ export function CaptureSetup({ url, connected, lastAt, lastResult }: Props) {
           ? "Not set up yet."
           : lastAt
             ? statusText(lastAt, lastResult)
-            : "Key created. Waiting for the first message from your phone."}
+            : "Waiting for the first message from your phone."}
       </p>
 
       <div className="flex flex-wrap gap-2">
-        <Button disabled={isPending} variant={connected ? "outline" : "default"} onClick={() => startTransition(async () => setKey(await createCaptureKey()))}>
-          {connected ? "Replace key" : "Set up capture"}
+        <Button disabled={isPending} variant={connected ? "outline" : "default"} onClick={() => (connected ? setAsking("replace") : createKey())}>
+          {connected ? "Replace key" : "Set up"}
         </Button>
         {connected && (
-          <Button disabled={isPending} variant="ghost" onClick={() => startTransition(async () => { await removeCaptureKey(); setKey(null); })}>
+          <Button disabled={isPending} variant="ghost" onClick={() => setAsking("off")}>
             Turn off
           </Button>
         )}
       </div>
-      {connected && !key && <p className="text-xs text-gray-400">Replacing the key disconnects every phone using the current one.</p>}
+      <ConfirmDialog
+        open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}
+        title={asking === "off" ? "Turn off bank SMS?" : "Replace the key?"}
+        description={asking === "off"
+          ? "Your phone will stop sending payments here. To turn it on again, you'll need to put a new key in every shortcut."
+          : "The old key stops working straight away. You'll need to put the new one in every shortcut on your phone."}
+        confirmLabel={asking === "off" ? "Turn off" : "Replace key"}
+        onConfirm={asking === "off" ? turnOff : createKey} isPending={isPending}
+      />
 
       {key && (
         <div className="space-y-4">
           <CopyField label="Address" value={url} />
           <CopyField label="Authorization" value={`Bearer ${key}`} />
           <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
-            Copy this now, it won&apos;t be shown again. Use the same key on all your phones and keep it private.
+            Copy this now, because you won&apos;t see it again. It works on all your phones. Don&apos;t share it.
           </p>
           <div>
             <div className="inline-flex rounded-lg bg-gray-100 p-0.5 mb-3">
               {(Object.keys(STEPS) as (keyof typeof STEPS)[]).map((name) => (
                 <button
                   key={name} type="button" onClick={() => setPhone(name)} aria-pressed={phone === name}
-                  className={cn("rounded-md px-3 py-1 text-sm font-medium", phone === name ? "bg-white shadow-sm text-gray-900" : "text-gray-500")}
+                  className={cn("rounded-md px-4 py-2 text-sm font-medium md:py-1", phone === name ? "bg-white shadow-sm text-gray-900" : "text-gray-600")}
                 >
                   {name}
                 </button>

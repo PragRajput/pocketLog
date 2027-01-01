@@ -1,23 +1,11 @@
 import { createHash } from "node:crypto";
+import { categoryHint } from "./category-hints";
 import { sql } from "./db";
 import { isOutgoingPayment, parseSharedPayment } from "./parse-payment";
 
 export const hashKey = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export type CaptureResult = { status: "detected" | "confirmed" | "duplicate" | "ignored"; message: string };
-
-// First guess for payees never seen before. Names match the default categories.
-const CATEGORY_HINTS: [RegExp, string][] = [
-  [/electric|bescom|tneb|tangedco|msedcl|mahavitaran|bses|tata power|adani e|uppcl|pspcl|discom|torrent power/i, "Electricity Bill"],
-  [/\bjio|airtel|\bvi\b|vodafone|bsnl|recharge|broadband|act fibernet/i, "Mobile / Internet"],
-  [/swiggy|zomato|restaurant|cafe|dominos/i, "Dining Out"],
-  [/blinkit|zepto|bigbasket|instamart|dmart|grocer/i, "Groceries"],
-  [/uber|\bola\b|rapido/i, "Auto / Cab"],
-  [/petrol|fuel|indian ?oil|bharat petroleum|\bhpcl|\bbpcl|\biocl/i, "Petrol / Fuel"],
-  [/netflix|spotify|hotstar|bookmyshow/i, "Entertainment"],
-  [/pharma|apollo|hospital|medic|1mg/i, "Medical"],
-  [/myntra|ajio|nykaa/i, "Clothing"],
-];
 
 async function suggest(userId: string, merchant: string | null) {
   if (!merchant) return { description: "Bank payment", categoryId: null };
@@ -28,8 +16,8 @@ async function suggest(userId: string, merchant: string | null) {
     ORDER BY "createdAt" DESC LIMIT 1
   `;
   if (last?.categoryId) return { description: last.description as string, categoryId: last.categoryId as string };
-  const hint = CATEGORY_HINTS.find(([re]) => re.test(merchant))?.[1];
-  const [category] = hint ? await sql`SELECT id FROM "Category" WHERE name = ${hint} LIMIT 1` : [];
+  const hint = categoryHint(merchant);
+  const [category] = hint ? await sql`SELECT id FROM "Category" WHERE name = ${hint} AND "userId" IS NULL` : [];
   return { description: (last?.description as string) ?? merchant, categoryId: (category?.id as string) ?? null };
 }
 

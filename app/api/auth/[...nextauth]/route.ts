@@ -10,5 +10,12 @@ function withPublicOrigin(req: NextRequest) {
   return new NextRequest(req.nextUrl.href.replace(req.nextUrl.origin, `${proto}://${host}`), req);
 }
 
-export const GET = (req: NextRequest) => handlers.GET(withPublicOrigin(req));
+export async function GET(req: NextRequest) {
+  const res = await handlers.GET(withPublicOrigin(req));
+  // Background session checks must not renew the cookie either; see proxy.ts.
+  if (!req.nextUrl.pathname.endsWith("/session")) return res;
+  const headers = new Headers(res.headers);
+  headers.delete("set-cookie");
+  return new Response(res.body, { status: res.status, headers });
+}
 export const POST = (req: NextRequest) => handlers.POST(withPublicOrigin(req));

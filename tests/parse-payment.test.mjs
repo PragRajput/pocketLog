@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isOutgoingPayment, parseSharedPayment } from "../lib/parse-payment.ts";
+import { readFileSync } from "node:fs";
+import { categoryHint } from "../lib/category-hints.ts";
+import { isCardBill, isOutgoingPayment, parseSharedPayment } from "../lib/parse-payment.ts";
 
 // Modelled on common Indian bank alert wording; all details are made up.
 const PAYMENTS = [
@@ -41,3 +43,90 @@ for (const [name, text] of IGNORED) {
 test("reads the payment method", () => {
   assert.equal(parseSharedPayment("Rs.450.00 spent on HDFC Credit Card at Swiggy").paymentMethod, "Credit Card · HDFC");
 });
+
+// The same shops as each bank writes them. U = UPI, C = card.
+const hdfcU = n => `Sent Rs.450.00\nFrom HDFC Bank A/C *1234\nTo ${n}\nOn 28/12/26\nRef 612345678901\nNot You?\nCall 18002586161/SMS BLOCK UPI to 7308080808`;
+const hdfcC = n => `Spent Rs.450 On HDFC Bank Card 1234 At ${n} On 2026-12-28:21:10:10 Not You? To Block+Reissue Call 18002586161/SMS BLOCK CC 1234 to 7308080808`;
+const axisC = n => `Spent INR 450\nAxis Bank Card no. XX1234\n28-12-26 21:10:00 IST\n${n}\nAvl Limit: INR 45000\nNot you? SMS BLOCK 1234 to 919951860002`;
+const axisU = n => `INR 450.00 debited\nA/c no. XX1234\n28-12-26, 21:10:00\nUPI/P2M/612345678901/${n}\nNot you? SMS BLOCKUPI Cust ID to 919951860002`;
+const sbiU = n => `Dear UPI user A/C X1234 debited by 450.0 on date 28Dec26 trf to ${n} Refno 612345678901. If not u? call 1800111109. -SBI`;
+const sbiC = n => `Rs.450.00 spent on your SBI Credit Card ending 1234 at ${n} on 28/12/26. Trxn. not done by you? Report at https://sbicard.com/Dispute`;
+const kotU = n => `Sent Rs.450.00 from Kotak Bank AC X1234 to ${n} on 28-12-26.UPI Ref 612345678901. Not you, https://kotak.com/KBANKT/Fraud`;
+const kotC = n => `INR 450 spent on Kotak Credit Card x1234 on 28-DEC-2026 at ${n}. Avl limit INR 45000. Not you? Tap https://kotak.com/x`;
+const SHOPS = [
+  ["Swiggy", sbiU("SWIGGY")],
+  ["Swiggy", kotU("swiggystores@icici")],
+  ["Swiggy", hdfcC("..SWIGGY_")],
+  ["Swiggy", axisC("SWIGGY LIMI")],
+  ["Swiggy", axisC("BUNDL TECHN")],
+  ["Swiggy", sbiC("WWW SWIGGY IN")],
+  ["Swiggy", kotC("PYU*Swiggy")],
+  ["Instamart", hdfcU("SWIGGY INSTAMART")],
+  ["Instamart", kotU("swiggyinstamart@icici")],
+  ["Instamart", axisC("INSTAMART")],
+  ["Instamart", hdfcC("RSP*INSTAMART")],
+  ["Instamart", axisC("SCOOTSY LOG")],
+  ["Amazon", hdfcU("AMAZON PAY")],
+  ["Amazon", kotU("amazonpay@apl")],
+  ["Amazon", axisC("AMAZON PAY I")],
+  ["Amazon", sbiC("AMAZONIN")],
+  ["Amazon", kotC("AMAZON PAY INDIA PRIVA")],
+  ["Amazon", hdfcC("AMZN MKTP IN")],
+  ["Flipkart", axisU("FLIPKART")],
+  ["Flipkart", kotU("flipkart.payu@hdfcbank")],
+  ["Flipkart", axisC("FLIPKART PAY")],
+  ["Flipkart", sbiC("FLIPKARTINTERNETPVTLTD")],
+  ["Flipkart", hdfcC("FLIPKART_PAYMENTS")],
+  ["Myntra", hdfcU("MYNTRA DESIGNS PVT LTD")],
+  ["Myntra", kotU("myntra@axisbank")],
+  ["Myntra", axisC("MYNTRA DESI")],
+  ["Myntra", sbiC("WWWMYNTRACOM")],
+  ["CRED", hdfcU("CRED Club")],
+  ["CRED", kotU("cred.club@axisb")],
+  ["CRED", sbiU("CRED")],
+  ["CRED", axisU("CRED CLUB")],
+  ["CRED", hdfcU("DREAMPLUG TECHNOLOGIES")],
+  ["RAVI KUMAR", sbiU("RAVI KUMAR")],
+  ["RAM STORES", axisC("RAM STORES")],
+  ["ravistore", kotU("ravistore@ybl")],
+  ["CREDENCE HOSPITAL", hdfcC("CREDENCE HOSPITAL")],
+  ["VISHAL MART", sbiC("VISHAL MART")],
+  ["COLA HOUSE", kotC("COLA HOUSE")],
+];
+for (const [name, text] of SHOPS) {
+  test(`${name}: ${JSON.stringify(text.slice(0, 80))}`, () => {
+    assert.equal(isOutgoingPayment(text), true);
+    const { amount, merchant } = parseSharedPayment(text);
+    assert.deepEqual({ amount, merchant }, { amount: 450, merchant: name });
+  });
+}
+
+test("card repayments, bills due and refunds are skipped", () => {
+  for (const text of [
+    "Payment of Rs.5000 received on your HDFC Bank Credit Card ending 1234 on 28/12/26. Your available limit is Rs 90000",
+    "Dear SBI Cardholder, payment of Rs.5000.00 has been credited to your SBI Credit Card ending 1234 on 28/12/26",
+    "Hi! Your Axis Bank Credit Card bill of INR 5000 is due on 02-01-27. Pay via CRED",
+    "Rs.450.00 refunded by Myntra to your HDFC Bank Card 1234",
+  ]) assert.equal(isOutgoingPayment(text), false, text);
+});
+
+test("card bill payments are flagged, purchases are not", () => {
+  assert.equal(isCardBill(kotU("cred.club@axisb")), true);
+  assert.equal(isCardBill("Rs.5000 debited from A/c XX1234 for HDFC Credit Card payment on 28-12-26"), true);
+  for (const text of [hdfcU("SWIGGY"), sbiC("AMAZONIN"), hdfcC("CREDENCE HOSPITAL"), kotC("PYU*Swiggy")]) assert.equal(isCardBill(text), false, text);
+});
+
+const defaults = [...readFileSync(new URL("../db/schema.sql", import.meta.url), "utf8").matchAll(/^ {2}\('([^']+)', '#/gm)].map((m) => m[1]);
+const HINTS = [
+  ["IRCTC", "Travel"], ["redBus", "Travel"], ["MakeMyTrip", "Travel"], ["InterGlobe Aviation", "Travel"], ["OYO ROOMS", "Hotel / Stay"], ["Airbnb", "Hotel / Stay"],
+  ["Uber", "Auto / Cab"], ["Swiggy", "Dining Out"], ["Instamart", "Groceries"], ["JioMart", "Groceries"], ["Jio", "Mobile / Internet"], ["JioHotstar", "Subscriptions"],
+  ["Netflix", "Subscriptions"], ["BookMyShow", "Entertainment"], ["Myntra", "Clothing"], ["Nykaa Fashion", "Clothing"], ["Nykaa", "Personal Care"], ["Amazon", "Shopping"], ["Flipkart", "Shopping"],
+  ["LIC of India", "Insurance"], ["BESCOM", "Electricity Bill"], ["Indane Gas", "Gas / Water Bill"], ["Indian Oil", "Petrol / Fuel"], ["1mg", "Medical"], ["cult.fit", "Fitness"],
+  ["RAVI KUMAR", null], ["Hotel Saravana Bhavan", null], ["CRED", null],
+];
+for (const [merchant, category] of HINTS) {
+  test(`suggests ${category ?? "nothing"} for ${merchant}`, () => {
+    assert.equal(categoryHint(merchant), category);
+    if (category) assert.ok(defaults.includes(category), `${category} is not a default category`);
+  });
+}

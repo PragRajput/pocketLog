@@ -1,61 +1,32 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { format, startOfMonth, endOfMonth, subMonths } from "date-fns";
+import { currentMonth, dayKey } from "./dates";
+
+export { formatDate } from "./dates";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+const rupees = (digits: number) => new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", minimumFractionDigits: digits, maximumFractionDigits: digits,
+});
+const whole = rupees(0);
+const withPaise = rupees(2);
+
+/** Exact amount. Paise show only when there are some. */
 export function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(amount);
+  return (Math.round(amount * 100) % 100 ? withPaise : whole).format(amount);
 }
 
-export function formatDate(date: Date | string): string {
-  return format(new Date(date), "dd MMM yyyy");
+/** Nearest rupee, for totals and averages. */
+export const formatWhole = (amount: number) => whole.format(amount);
+
+/** Short chart labels: ₹50, ₹2.5k, ₹1.2L, ₹3Cr. */
+export function formatAxis(amount: number): string {
+  const [size, unit] = amount >= 1e7 ? [1e7, "Cr"] : amount >= 1e5 ? [1e5, "L"] : amount >= 1e3 ? [1e3, "k"] : [1, ""];
+  return `₹${Number((amount / size).toFixed(2))}${unit}`;
 }
-
-export function formatDateShort(date: Date | string): string {
-  return format(new Date(date), "dd MMM");
-}
-
-export function getMonthRange(monthsAgo = 0) {
-  const d = subMonths(new Date(), monthsAgo);
-  return { start: startOfMonth(d), end: endOfMonth(d) };
-}
-
-export const FUND_COLORS = [
-  "#6366f1", "#8b5cf6", "#ec4899", "#ef4444",
-  "#f97316", "#eab308", "#22c55e", "#14b8a6",
-  "#0ea5e9", "#64748b",
-];
-
-export const FUND_ICONS = [
-  "wallet", "home", "wrench", "heart", "graduation-cap",
-  "car", "utensils", "shopping-bag", "gift", "zap",
-];
-
-export const CATEGORY_DEFAULTS = [
-  { name: "Groceries", color: "#22c55e", icon: "shopping-cart" },
-  { name: "Food", color: "#b45309", icon: "cookie" },
-  { name: "Dining Out", color: "#f97316", icon: "utensils" },
-  { name: "Petrol / Fuel", color: "#f59e0b", icon: "fuel" },
-  { name: "Auto / Cab", color: "#0ea5e9", icon: "car" },
-  { name: "Electricity Bill", color: "#eab308", icon: "zap" },
-  { name: "Mobile / Internet", color: "#8b5cf6", icon: "smartphone" },
-  { name: "Medical", color: "#ef4444", icon: "heart" },
-  { name: "Education", color: "#6366f1", icon: "graduation-cap" },
-  { name: "Clothing", color: "#ec4899", icon: "shopping-bag" },
-  { name: "Entertainment", color: "#a855f7", icon: "tv" },
-  { name: "Rent", color: "#14b8a6", icon: "home" },
-  { name: "Household", color: "#84cc16", icon: "wrench" },
-  { name: "Money Transfer", color: "#06b6d4", icon: "send" },
-  { name: "Investment", color: "#10b981", icon: "trending-up" },
-  { name: "Other", color: "#64748b", icon: "tag" },
-];
 
 // ─── EMI helpers ──────────────────────────────────────────
 
@@ -71,10 +42,32 @@ export function isEMIActiveForMonth(
   const no = getInstallmentNo(emi, month, year);
   if (no < 1 || no > emi.tenure) return false;
   if (emi.status === "closed" && emi.closedAt) {
-    const closed = new Date(emi.closedAt);
-    if (year > closed.getFullYear() || (year === closed.getFullYear() && month > closed.getMonth() + 1)) {
-      return false;
-    }
+    const [closedYear, closedMonth] = dayKey(emi.closedAt).split("-").map(Number);
+    if (year > closedYear || (year === closedYear && month > closedMonth)) return false;
   }
   return true;
+}
+
+type EMISchedule = {
+  startMonth: number; startYear: number; tenure: number;
+  payments: { month: number; year: number }[];
+};
+
+/** Installments ticked off that are part of the schedule, which can change on edit. */
+export function countPaid(emi: EMISchedule) {
+  return emi.payments.filter((p) => {
+    const no = getInstallmentNo(emi, p.month, p.year);
+    return no >= 1 && no <= emi.tenure;
+  }).length;
+}
+
+/** Months before this one that were never marked as paid. */
+export function countMissed(emi: EMISchedule) {
+  const { month, year } = currentMonth();
+  const past = Math.min(Math.max(getInstallmentNo(emi, month, year) - 1, 0), emi.tenure);
+  const paid = emi.payments.filter((p) => {
+    const no = getInstallmentNo(emi, p.month, p.year);
+    return no >= 1 && no <= past;
+  }).length;
+  return past - paid;
 }

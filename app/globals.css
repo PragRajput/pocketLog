@@ -17,6 +17,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* iPhones ignore the width of native date boxes and squash empty ones. */
+input[type="date"] { -webkit-appearance: none; appearance: none; }
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+input[data-empty]:not(:focus)::-webkit-datetime-edit,
+input[data-empty]:not(:focus)::-webkit-date-and-time-value { opacity: 0; }
+
+/* The up/down arrows on amounts get in the way and are easy to hit by mistake. */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
 /* Sign-in fits one screen: no rubber-band scrolling, but it can still scroll
    when the keyboard is open or the text is enlarged. */
 html:has([data-auth-screen]) { overscroll-behavior: none; }

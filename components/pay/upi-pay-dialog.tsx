@@ -2,268 +2,207 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger,
 } from "@/components/ui/dialog";
+import { AmountInput } from "@/components/fields/amount-input";
+import { CategorySelect, type CategoryOption } from "@/components/fields/category-select";
+import { TagSelect, type TagOption } from "@/components/fields/tag-select";
 import { QrScanner } from "./qr-scanner";
 import { createPendingPayment } from "@/lib/actions";
 import { buildUpiUrl, parseUpiQr, isValidVpa } from "@/lib/upi";
-import { toast } from "@/lib/toast";
-import { QrCode, ScanLine, ArrowLeft, Wallet } from "lucide-react";
+import { toast, toastFailed } from "@/lib/toast";
+import { formatCurrency } from "@/lib/utils";
+import { QrCode, ScanLine, ArrowLeft, Loader2, Wallet } from "lucide-react";
 
-interface Category { id: string; name: string }
-interface TagType { id: string; name: string; color: string }
 interface RecentPayee { vpa: string; name: string | null }
 
 interface Props {
-  categories: Category[];
-  tags: TagType[];
+  categories: CategoryOption[];
+  tags: TagOption[];
   recentPayees: RecentPayee[];
   trigger?: React.ReactNode;
 }
 
 type Step = "choose" | "scan" | "details";
+const TITLES: Record<Step, string> = { choose: "Scan & Pay", scan: "Scan a QR code", details: "Payment details" };
 
-export function UpiPayDialog({ categories, tags, recentPayees, trigger }: Props) {
+export function UpiPayDialog({ trigger, ...props }: Props) {
   const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        {trigger ?? <Button variant="outline"><ScanLine size={16} /> Scan &amp; Pay</Button>}
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <PaySteps {...props} onDone={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Mounted only while the pop-up is open, so every payment starts empty.
+function PaySteps({ categories, tags, recentPayees, onDone }: Omit<Props, "trigger"> & { onDone: () => void }) {
   const [step, setStep] = useState<Step>("choose");
   const [isPending, startTransition] = useTransition();
 
-  // payee
   const [vpa, setVpa] = useState("");
   const [payeeName, setPayeeName] = useState("");
   const [manualVpa, setManualVpa] = useState("");
 
-  // details
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [tagId, setTagId] = useState("");
   const [note, setNote] = useState("");
 
-  function reset() {
-    setStep("choose");
-    setVpa(""); setPayeeName(""); setManualVpa("");
-    setAmount(""); setDescription(""); setCategoryId(""); setTagId(""); setNote("");
-  }
-
-  function onOpenChange(v: boolean) {
-    setOpen(v);
-    if (!v) setTimeout(reset, 200);
-  }
-
   function pickPayee(payeeVpa: string, name: string | null, prefillAmount?: string | null) {
     setVpa(payeeVpa);
     setPayeeName(name ?? "");
-    setDescription(name ?? "UPI Payment");
-    if (prefillAmount) setAmount(prefillAmount);
+    setDescription(name ?? "");
+    setAmount(prefillAmount ?? "");
     setStep("details");
   }
 
   function handleScan(raw: string) {
     const parsed = parseUpiQr(raw);
     if (!parsed) {
-      toast({ title: "Not a UPI QR", description: "That QR isn't a UPI payment code.", variant: "error" });
-      return;
+      toast({ title: "That isn't a UPI code", description: "Try another QR code, or type the UPI ID.", variant: "error" });
+      return false;
     }
     pickPayee(parsed.pa, parsed.pn, parsed.am);
-    toast({ title: "QR scanned", description: parsed.pn ?? parsed.pa, variant: "success" });
+    return true;
   }
 
-  function handleManualContinue() {
-    const v = manualVpa.trim();
-    if (!isValidVpa(v)) {
-      toast({ title: "Invalid UPI ID", description: "Enter a valid UPI ID like name@bank.", variant: "error" });
-      return;
-    }
-    pickPayee(v, null);
+  function handleManual(e: React.FormEvent) {
+    e.preventDefault();
+    const id = manualVpa.trim();
+    if (isValidVpa(id)) pickPayee(id, null);
+    else toast({ title: "Check the UPI ID", description: "It should look like name@bank.", variant: "error" });
   }
 
-  function handlePay() {
-    const amt = parseFloat(amount);
-    if (!amt || amt <= 0) {
-      toast({ title: "Enter an amount", variant: "error" });
-      return;
-    }
-    const desc = description.trim() || payeeName || "UPI Payment";
+  function handlePay(e: React.FormEvent) {
+    e.preventDefault();
+    const value = Number(amount);
+    if (!(value > 0)) return;
+    const what = description.trim() || payeeName || "UPI payment";
 
     startTransition(async () => {
-      // Record as pending first so it survives the redirect to the UPI app.
-      await createPendingPayment({
-        amount: amt,
-        description: desc,
-        payeeVpa: vpa,
-        payeeName: payeeName || undefined,
-        categoryId: categoryId && categoryId !== "none" ? categoryId : undefined,
-        tagId: tagId && tagId !== "none" ? tagId : undefined,
-        note: note || undefined,
-        paymentMethod: "UPI",
-      });
-
-      // Generic UPI intent → the phone shows its own app chooser (GPay, PhonePe,
-      // CRED, Paytm…). App-specific schemes are unreliable, so we don't use them.
-      const url = buildUpiUrl("any", {
-        pa: vpa,
-        pn: payeeName || undefined,
-        am: amt,
-        tn: desc,
-        tr: `PL${Date.now()}`,
-      });
-
-      setOpen(false);
-      setTimeout(reset, 200);
-      // Hand off to the UPI app. On desktop there's no handler; tell the user.
-      window.location.href = url;
-      setTimeout(() => {
-        toast({ title: "Opening payment app…", description: "After paying, return here and tap “Paid”.", variant: "info" });
-      }, 100);
+      try {
+        // Saved first, so it's still here when you come back from the UPI app.
+        await createPendingPayment({
+          amount: value,
+          description: what,
+          payeeVpa: vpa,
+          payeeName: payeeName || undefined,
+          categoryId: categoryId || undefined,
+          tagId: tagId || undefined,
+          note: note.trim() || undefined,
+          paymentMethod: "UPI",
+        });
+      } catch {
+        toastFailed("save the payment");
+        return;
+      }
+      onDone();
+      toast({ title: "Opening your UPI app", description: "Come back and tap Paid in the bell once it goes through.", variant: "info" });
+      // The generic link lets the phone offer every UPI app. App-specific ones are unreliable.
+      window.location.href = buildUpiUrl("any", { pa: vpa, pn: payeeName || undefined, am: value, tn: what, tr: `PL${Date.now()}` });
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="outline">
-            <ScanLine size={16} />
-            Scan & Pay
+    <>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-1">
+          {step !== "choose" && (
+            <button type="button" aria-label="Back" onClick={() => setStep("choose")} className="-ml-2 rounded-lg p-2 text-gray-500 hover:bg-gray-100">
+              <ArrowLeft size={18} />
+            </button>
+          )}
+          {TITLES[step]}
+        </DialogTitle>
+        <DialogDescription className="sr-only">Pay someone with UPI and save it as an expense.</DialogDescription>
+      </DialogHeader>
+
+      {step === "choose" && (
+        <div className="space-y-5">
+          <Button type="button" className="w-full" onClick={() => setStep("scan")}>
+            <QrCode size={18} /> Scan a QR code
           </Button>
-        )}
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {step === "details" && (
-              <button type="button" onClick={() => setStep("choose")} className="text-gray-400 hover:text-gray-700">
-                <ArrowLeft size={18} />
-              </button>
-            )}
-            {step === "scan" ? "Scan UPI QR" : step === "details" ? "Payment details" : "Scan & Pay"}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            Pay a UPI payee and log the expense.
-          </DialogDescription>
-        </DialogHeader>
 
-        {/* Step 1: choose payee */}
-        {step === "choose" && (
-          <div className="space-y-4 mt-1">
-            <Button type="button" className="w-full justify-center gap-2" onClick={() => setStep("scan")}>
-              <QrCode size={18} />
-              Scan a QR code
-            </Button>
-
-            {recentPayees.length > 0 && (
-              <div className="space-y-1.5">
-                <Label className="text-xs text-gray-400">Recent payees</Label>
-                <div className="flex flex-wrap gap-2">
-                  {recentPayees.map((p) => (
-                    <button
-                      key={p.vpa}
-                      type="button"
-                      onClick={() => pickPayee(p.vpa, p.name)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-indigo-300 hover:bg-indigo-50"
-                    >
-                      <Wallet size={12} className="text-indigo-500" />
-                      {p.name || p.vpa}
-                    </button>
-                  ))}
-                </div>
+          {recentPayees.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-gray-700">Paid recently</p>
+              <div className="flex flex-wrap gap-2">
+                {recentPayees.map((p) => (
+                  <button
+                    key={p.vpa} type="button" onClick={() => pickPayee(p.vpa, p.name)}
+                    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 hover:border-indigo-300 hover:bg-indigo-50"
+                  >
+                    <Wallet size={13} className="flex-shrink-0 text-indigo-600" />
+                    <span className="truncate">{p.name || p.vpa}</span>
+                  </button>
+                ))}
               </div>
-            )}
+            </div>
+          )}
 
-            <div className="space-y-1.5">
-              <Label htmlFor="vpa">Or enter a UPI ID</Label>
+          <form onSubmit={handleManual}>
+            <Field label="Or type a UPI ID" htmlFor="vpa">
               <div className="flex gap-2">
                 <Input
-                  id="vpa"
-                  placeholder="name@bank"
-                  value={manualVpa}
-                  onChange={(e) => setManualVpa(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleManualContinue())}
+                  id="vpa" placeholder="name@bank" value={manualVpa} inputMode="email" required
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setManualVpa(e.target.value)}
                 />
-                <Button type="button" variant="secondary" onClick={handleManualContinue}>Continue</Button>
+                <Button type="submit" variant="secondary">Continue</Button>
               </div>
-            </div>
+            </Field>
+          </form>
+        </div>
+      )}
+
+      {step === "scan" && <QrScanner onResult={handleScan} />}
+
+      {step === "details" && (
+        <form onSubmit={handlePay} className="space-y-4">
+          <div className="rounded-lg bg-indigo-50 px-3 py-2 [overflow-wrap:anywhere]">
+            <p className="text-xs text-gray-600">Paying</p>
+            <p className="text-sm font-semibold text-gray-900">{payeeName || vpa}</p>
+            {payeeName && <p className="text-xs text-gray-600">{vpa}</p>}
           </div>
-        )}
 
-        {/* Step 2: scan */}
-        {step === "scan" && (
-          <div className="space-y-3 mt-1">
-            <QrScanner onResult={handleScan} />
-            <Button type="button" variant="outline" className="w-full" onClick={() => setStep("choose")}>
-              Cancel
-            </Button>
+          <Field label="Amount (₹)" htmlFor="pay-amount">
+            <AmountInput id="pay-amount" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus required />
+          </Field>
+          <Field label="Description" htmlFor="pay-desc">
+            <Input id="pay-desc" placeholder="What is this for?" value={description} maxLength={80} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
+            <Field label="Category" htmlFor="pay-category">
+              <CategorySelect id="pay-category" categories={categories} value={categoryId} onChange={setCategoryId} />
+            </Field>
+            <Field label="Tag" htmlFor="pay-tag">
+              <TagSelect id="pay-tag" tags={tags} value={tagId} onChange={setTagId} />
+            </Field>
           </div>
-        )}
+          <Field label="Note" htmlFor="pay-note" optional>
+            <Textarea id="pay-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
+          </Field>
 
-        {/* Step 3: details */}
-        {step === "details" && (
-          <div className="space-y-4 mt-1">
-            <div className="rounded-lg bg-indigo-50 px-3 py-2">
-              <p className="text-xs text-gray-500">Paying</p>
-              <p className="text-sm font-semibold text-gray-900">{payeeName || vpa}</p>
-              {payeeName && <p className="text-xs text-gray-500">{vpa}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pay-amount">Amount (₹)</Label>
-              <Input
-                id="pay-amount" type="number" inputMode="decimal" placeholder="0" min="0" step="0.01"
-                value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pay-desc">Description</Label>
-              <Input id="pay-desc" placeholder="What is this for?" value={description} onChange={(e) => setDescription(e.target.value)} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Category</Label>
-                <Select value={categoryId} onValueChange={setCategoryId}>
-                  <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">No category</SelectItem>
-                    {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Tag</Label>
-                <Select value={tagId} onValueChange={setTagId}>
-                  <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">No tag</SelectItem>
-                    {tags.map((t) => <SelectItem key={t.id} value={t.id}>#{t.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="pay-note">Note (optional)</Label>
-              <Textarea id="pay-note" placeholder="Additional details…" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
-            </div>
-
-            <Button type="button" className="w-full gap-2" disabled={isPending} onClick={handlePay}>
-              <Wallet size={16} />
-              {isPending ? "Opening…" : `Pay ₹${amount || "0"}`}
-            </Button>
-            <p className="text-[11px] text-gray-400 text-center">
-              We&apos;ll open your UPI app. After paying, return and tap “Paid”.
-            </p>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          <Button type="submit" className="w-full" disabled={isPending}>
+            {isPending ? <Loader2 size={16} className="animate-spin" /> : <Wallet size={16} />}
+            {Number(amount) > 0 ? `Pay ${formatCurrency(Number(amount))}` : "Pay"}
+          </Button>
+          <p className="text-center text-xs text-gray-600">
+            <span className="hidden md:inline">This works on a phone with a UPI app. </span>
+            Your UPI app opens next. When you&apos;re back, tap Paid in the bell.
+          </p>
+        </form>
+      )}
+    </>
   );
 }

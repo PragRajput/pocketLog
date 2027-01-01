@@ -13,14 +13,11 @@ export default async function SettingsPage() {
 
   return (
     <div>
-      <Header title="Settings" description="Manage categories and app preferences" />
+      <Header title="Settings" description="Categories and bank SMS" />
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Expense Categories</CardTitle>
-          <p className="text-xs text-gray-400">
-            Add your own or remove ones you don't use. Categories help organise expenses in reports.
-          </p>
+          <CardTitle className="text-sm">Categories</CardTitle>
         </CardHeader>
         <CardContent>
           <CategoryManager categories={categories} />
@@ -29,9 +26,9 @@ export default async function SettingsPage() {
 
       <Card className="mt-4">
         <CardHeader>
-          <CardTitle className="text-sm">Automatic capture</CardTitle>
-          <p className="text-xs text-gray-400">
-            Log payments made in any app. Your phone forwards bank SMS here, and you confirm each one.
+          <CardTitle className="text-sm">Read payments from bank SMS</CardTitle>
+          <p className="text-sm text-gray-600">
+            Your phone sends bank SMS here, and each payment waits in the bell until you log it.
           </p>
         </CardHeader>
         <CardContent>

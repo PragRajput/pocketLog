@@ -2,116 +2,111 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { ColorPicker } from "@/components/ui/color-picker";
+import { ColorLabel } from "@/components/ui/color-label";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { addCategory, deleteCategory } from "@/lib/actions";
-import { toast } from "@/lib/toast";
-import { Plus, Trash2, X } from "lucide-react";
+import { toast, toastFailed } from "@/lib/toast";
+import { Loader2, Plus, X } from "lucide-react";
 
-const PRESET_COLORS = [
-  "#22c55e", "#f97316", "#f59e0b", "#0ea5e9", "#eab308",
-  "#8b5cf6", "#ef4444", "#6366f1", "#ec4899", "#a855f7",
-  "#14b8a6", "#84cc16", "#06b6d4", "#10b981", "#64748b",
-];
+interface Category { id: string; name: string; color: string; isDefault: boolean }
 
-interface Category { id: string; name: string; color: string }
-
-export function CategoryManager({ categories: initial }: { categories: Category[] }) {
-  const [categories, setCategories] = useState(initial);
+export function CategoryManager({ categories }: { categories: Category[] }) {
   const [newName, setNewName] = useState("");
-  const [newColor, setNewColor] = useState(PRESET_COLORS[0]);
+  const [newColor, setNewColor] = useState("#22c55e");
   const [adding, startAdding] = useTransition();
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, startDeleting] = useTransition();
 
   function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!newName.trim()) return;
+    const name = newName.trim();
+    if (!name) return;
     startAdding(async () => {
-      const cat = await addCategory({ name: newName.trim(), color: newColor });
-      setCategories(prev => {
-        const exists = prev.find(c => c.id === cat.id);
-        if (exists) return prev;
-        return [...prev, cat].sort((a, b) => a.name.localeCompare(b.name));
-      });
-      toast({ title: "Category added", description: newName.trim(), variant: "success" });
-      setNewName("");
+      try {
+        const { name: taken, existed } = await addCategory({ name, color: newColor });
+        if (existed) {
+          toast({ title: `You already have ${taken}`, description: "Pick a different name.", variant: "error" });
+          return;
+        }
+        toast({ title: "Category added", description: name, variant: "success" });
+        setNewName("");
+      } catch {
+        toastFailed("add the category");
+      }
     });
   }
 
   function handleDelete() {
     if (!deleteId) return;
     startDeleting(async () => {
-      await deleteCategory(deleteId);
-      setCategories(prev => prev.filter(c => c.id !== deleteId));
-      toast({ title: "Category deleted", variant: "info" });
-      setDeleteId(null);
+      try {
+        await deleteCategory(deleteId);
+        toast({ title: "Category deleted", variant: "info" });
+        setDeleteId(null);
+      } catch {
+        toastFailed("delete the category");
+      }
     });
   }
 
+  const own = categories.filter((c) => !c.isDefault);
+  const defaults = categories.filter((c) => c.isDefault);
   const toDelete = categories.find(c => c.id === deleteId);
 
   return (
-    <div className="space-y-4">
-      {/* Add new */}
+    <div className="space-y-5">
       <form onSubmit={handleAdd} className="space-y-3">
         <div className="flex items-center gap-2">
           <Input
-            placeholder="New category name…"
+            placeholder="New category" aria-label="New category" maxLength={40}
             value={newName}
             onChange={e => setNewName(e.target.value)}
             className="flex-1 min-w-0"
           />
           <Button type="submit" disabled={adding || !newName.trim()} className="flex-shrink-0">
-            <Plus size={14} />
+            {adding ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
             Add
           </Button>
         </div>
-        <div className="grid grid-cols-8 justify-items-center gap-y-3 sm:flex sm:flex-wrap sm:gap-3">
-          {PRESET_COLORS.map(c => (
-            <button
-              key={c} type="button"
-              onClick={() => setNewColor(c)}
-              aria-label={`Colour ${c}`}
-              aria-pressed={newColor === c}
-              className="h-7 w-7 sm:h-6 sm:w-6 rounded-full flex-shrink-0 transition-transform hover:scale-110"
-              style={{
-                backgroundColor: c,
-                outline: newColor === c ? `3px solid ${c}` : "none",
-                outlineOffset: "2px",
-              }}
-            />
-          ))}
-        </div>
+        <ColorPicker value={newColor} onChange={setNewColor} />
       </form>
 
-      {/* List */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {categories.map(cat => (
-          <div
-            key={cat.id}
-            className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 group hover:border-gray-200 transition-colors"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="h-3 w-3 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color }} />
-              <span className="text-sm text-gray-700 truncate">{cat.name}</span>
-            </div>
-            <button
-              onClick={() => setDeleteId(cat.id)}
-              className="text-gray-300 hover:text-red-400 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        ))}
-      </div>
+      <section aria-labelledby="own-categories">
+        <h3 id="own-categories" className="mb-2 text-sm font-medium text-gray-900">Yours</h3>
+        {own.length === 0 && <p className="text-sm text-gray-600">None yet. Add one above if the list below doesn&apos;t cover it.</p>}
+        <ul className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-3">
+          {own.map((cat) => (
+            <li key={cat.id} className="flex items-center justify-between gap-1 rounded-lg border border-gray-200 py-1 pl-3 pr-1">
+              <span className="min-w-0 text-sm text-gray-800"><ColorLabel wrap color={cat.color}>{cat.name}</ColorLabel></span>
+              <button
+                type="button" onClick={() => setDeleteId(cat.id)} aria-label={`Delete ${cat.name}`}
+                className="flex-shrink-0 rounded-md p-2.5 text-gray-500 md:p-2 transition-colors hover:bg-red-50 hover:text-red-600"
+              >
+                <X size={15} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="default-categories">
+        <h3 id="default-categories" className="text-sm font-medium text-gray-900">Included</h3>
+        <p className="mb-2 text-sm text-gray-600">Everyone has these, so they can&apos;t be deleted.</p>
+        <ul className="grid grid-cols-1 gap-x-4 gap-y-2 min-[360px]:grid-cols-2 lg:grid-cols-4">
+          {defaults.map((cat) => (
+            <li key={cat.id} className="min-w-0 py-0.5 text-sm text-gray-800"><ColorLabel wrap color={cat.color}>{cat.name}</ColorLabel></li>
+          ))}
+        </ul>
+      </section>
 
       <ConfirmDialog
         open={!!deleteId}
         onOpenChange={open => !open && setDeleteId(null)}
-        title={`Delete "${toDelete?.name}"?`}
-        description="Expenses using this category will become uncategorised. This cannot be undone."
-        confirmLabel="Delete Category"
+        title={`Delete ${toDelete?.name ?? "category"}?`}
+        description="Expenses in it stay, but without a category. You can't undo this."
+        confirmLabel="Delete"
         onConfirm={handleDelete}
         isPending={deleting}
       />

@@ -7,6 +7,7 @@ import {
   Tag, CreditCard, Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SearchButton } from "@/components/command-palette";
 import { Logo } from "./logo";
 import { ReviewBell } from "@/components/pay/review-center";
 import { SignOutButton } from "./sign-out-button";
@@ -44,7 +45,6 @@ export function Sidebar({ user }: SidebarProps) {
           <Logo className="h-9 w-9 flex-shrink-0" />
           <div>
             <p className="font-bold text-gray-900 text-sm leading-tight">Pocketlog</p>
-            <p className="text-xs text-gray-400 leading-tight">Personal Finance</p>
           </div>
         </div>
 
@@ -56,6 +56,7 @@ export function Sidebar({ user }: SidebarProps) {
               <Link
                 key={href}
                 href={href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all group",
                   active
@@ -73,7 +74,7 @@ export function Sidebar({ user }: SidebarProps) {
                 <Icon
                   className={cn(
                     "flex-shrink-0",
-                    active ? "text-indigo-600" : "text-gray-400 group-hover:text-gray-600"
+                    active ? "text-indigo-600" : "text-gray-500 group-hover:text-gray-700"
                   )}
                   size={18}
                 />
@@ -84,6 +85,7 @@ export function Sidebar({ user }: SidebarProps) {
         </nav>
 
         {/* User + Footer */}
+        <div className="px-3 pb-3"><SearchButton /></div>
         <div className="px-3 py-3 border-t border-gray-100">
           {user && <UserMenu name={user.name} email={user.email} />}
         </div>
@@ -123,13 +125,14 @@ export function Sidebar({ user }: SidebarProps) {
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "flex-1 flex flex-col items-center justify-center py-2.5 gap-0.5 transition-colors min-w-0 active:bg-gray-50",
-                active ? "text-indigo-600" : "text-gray-400"
+                active ? "text-indigo-600" : "text-gray-600"
               )}
             >
               <Icon size={22} strokeWidth={active ? 2.2 : 1.8} />
-              <span className={cn("text-[10px] font-medium truncate", active ? "font-semibold" : "")}>
+              <span className={cn("text-[11px] font-medium truncate", active ? "font-semibold" : "")}>
                 {label}
               </span>
             </Link>

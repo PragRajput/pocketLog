@@ -10,6 +10,18 @@ const MERCHANTS = [
   "PhonePe", "Paytm", "GooglePay", "CRED",
 ];
 
+// Banks shorten or glue brand names, or send the company behind them:
+// "AMZN MKTP", "swiggystores", "WWWMYNTRACOM". First match wins, so Instamart
+// comes before Swiggy.
+const ALIASES: [RegExp, string][] = [
+  [/instamart|scootsy/i, "Instamart"],
+  [/swiggy|bundl tech/i, "Swiggy"],
+  [/amazon|amzn/i, "Amazon"],
+  [/flipkart/i, "Flipkart"],
+  [/myntra/i, "Myntra"],
+  [/\bcred\b|dreamplug/i, "CRED"],
+];
+
 const BANKS = [
   "HDFC", "ICICI", "SBI", "Axis", "Kotak", "IDFC", "Canara", "RBL", "IndusInd",
   "Yes Bank", "Bank of Baroda", "BOB", "PNB", "Union Bank", "Amex",
@@ -61,6 +73,7 @@ function findAmount(raw: string): number | null {
 
 function cleanPayee(value: string): string | null {
   const name = value
+    .replace(/_+/g, " ")
     .replace(/\s+(?:on|via|using|ref(?:no)?|upi|dated|from|avl|not you)\b.*$/i, "")
     .replace(/[\s.,;:-]+$/, "")
     .trim();
@@ -71,9 +84,10 @@ function cleanPayee(value: string): string | null {
 function findPayee(raw: string): string | null {
   const patterns = [
     /UPI\/P2[MA]\/\d+\/([^/\n]{2,40})/i,                             // Axis
+    /\d{2}-\d{2}-\d{2,4},?\s+\d{2}:\d{2}:\d{2}(?:\s*IST)?\s*\n\s*(?!avl|bal|not you|sms)([A-Za-z][^/\n]{1,39})(?=\n|$)/i, // Axis card
     /;\s*([A-Za-z][\w&.\-@ ]{1,40}?)\s+credited/i,                    // ICICI UPI
     /\bon\s+\d{1,2}[-/][A-Za-z\d]{2,3}[-/]\d{2,4}\s+(?:on|at)\s+([A-Za-z][\w&.\-* ]{1,40})/i, // ICICI card
-    /\b(?:trf to|to|at|@)\s+([A-Za-z0-9][\w&.\-@* ]{1,40})/gi,
+    /\b(?:trf to|to|at|@)\s+\.*([A-Za-z0-9][\w&.\-@* ]{1,40})/gi,
   ];
   for (const re of patterns) {
     for (const m of raw.matchAll(new RegExp(re.source, "gi"))) {
@@ -85,6 +99,8 @@ function findPayee(raw: string): string | null {
 }
 
 function knownMerchant(text: string, includeWallets: boolean): string | null {
+  const alias = ALIASES.find(([re]) => re.test(text));
+  if (alias) return alias[1];
   return MERCHANTS.find((m) => (includeWallets || !WALLETS.has(m)) && new RegExp(`\\b${m}\\b`, "i").test(text)) ?? null;
 }
 
@@ -93,12 +109,19 @@ export function parseSharedPayment(text: string | undefined | null): ParsedPayme
   if (!raw) return { amount: null, merchant: null, paymentMethod: null, raw: "" };
 
   // The named payee wins: "bescom@paytm" is BESCOM, not Paytm.
-  const payee = findPayee(raw);
+  const payee = findPayee(raw)?.replace(/@.*$/, "");
   const merchant = payee
-    ? knownMerchant(payee, false) ?? payee.replace(/@.*$/, "")
+    ? knownMerchant(payee, false) ?? payee
     : /\bwithdrawn\b/i.test(raw) ? "ATM withdrawal" : knownMerchant(raw, true);
 
   return { amount: findAmount(raw), merchant, paymentMethod: detectPaymentMethod(raw), raw };
+}
+
+// Paying a card bill moves money for purchases the card's own SMS already
+// reported, so logging it as well would count them twice.
+export function isCardBill(text: string): boolean {
+  if (/\bspent\b/i.test(text)) return false;
+  return parseSharedPayment(text).merchant === "CRED" || /\b(?:credit\s*)?card\s+(?:bill|payment|pymt)\b/i.test(text);
 }
 
 // True only for "money has left your account" alerts. Used for automatic

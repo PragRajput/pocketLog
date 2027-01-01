@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle } from "lucide-react";
+import { FormActions } from "@/components/ui/field";
+import { AlertTriangle, Loader2 } from "lucide-react";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -38,13 +38,13 @@ export function ConfirmDialog({
                 <AlertTriangle className="h-5 w-5 text-red-600" />
               </div>
             )}
-            <DialogTitle>{title}</DialogTitle>
+            <DialogTitle className="min-w-0 break-words">{title}</DialogTitle>
           </div>
-          <DialogDescription className="text-sm text-gray-500 leading-relaxed">
+          <DialogDescription className="text-sm text-gray-600 leading-relaxed">
             {description}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex justify-end gap-2 mt-2">
+        <FormActions>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
             Cancel
           </Button>
@@ -53,9 +53,10 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={isPending}
           >
-            {isPending ? "Deleting..." : confirmLabel}
+            {isPending && <Loader2 size={15} className="animate-spin" />}
+            {confirmLabel}
           </Button>
-        </div>
+        </FormActions>
       </DialogContent>
     </Dialog>
   );

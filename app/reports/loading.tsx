@@ -10,11 +10,8 @@ export default function ReportsLoading() {
         </div>
         <Skeleton className="h-9 w-32" />
       </div>
-      <div className="flex gap-3 mb-6">
-        <Skeleton className="h-8 w-24 rounded-lg" />
-        <Skeleton className="h-8 w-24 rounded-lg" />
-      </div>
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <Skeleton className="mb-4 h-[52px] w-full rounded-xl" />
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 [&>:first-child]:col-span-2 sm:[&>:first-child]:col-span-1">
         {Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="rounded-xl border border-gray-100 bg-white p-5 space-y-2">
             <Skeleton className="h-3 w-20" />
@@ -26,8 +23,8 @@ export default function ReportsLoading() {
         <Skeleton className="h-4 w-48 mb-4" />
         <Skeleton className="h-52 w-full" />
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {Array.from({ length: 2 }).map((_, i) => (
+      <div className="grid grid-cols-1 gap-4">
+        {Array.from({ length: 1 }).map((_, i) => (
           <div key={i} className="rounded-xl border border-gray-100 bg-white p-5 space-y-3">
             <Skeleton className="h-4 w-20" />
             {Array.from({ length: 4 }).map((_, j) => (

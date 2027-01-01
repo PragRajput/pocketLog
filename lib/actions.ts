@@ -3,10 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { sql } from "./db";
 import { requireUserId } from "./auth-helpers";
+import { MONTHS_SHORT, currentMonth, dayKey, shiftMonth, startOfMonth } from "./dates";
+
+// Totals, pickers and the bell appear on every page, so any change refreshes them all.
+const refresh = () => revalidatePath("/", "layout");
+
+function checkExpense(data: { amount?: number; description?: string }) {
+  if (data.amount !== undefined && !(data.amount > 0)) throw new Error("Amount must be more than zero");
+  if (data.description !== undefined && !data.description.trim()) throw new Error("Description is missing");
+}
+
+// The day a payment counts towards, in India.
+const DAY = `(e.date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date`;
 
 // ─── Types ────────────────────────────────────────────────
 
-export type Category = { id: string; name: string; color: string; icon: string };
+export type Category = { id: string; name: string; color: string; icon: string; isDefault: boolean };
 export type Tag = { id: string; name: string; color: string; note: string | null; createdAt: Date };
 export type Expense = {
   id: string; amount: number; description: string; date: Date;
@@ -16,7 +28,7 @@ export type Expense = {
   createdAt: Date; updatedAt: Date;
 };
 export type ExpenseWithRelations = Expense & {
-  category: Category | null; tag: Tag | null;
+  category: Omit<Category, "isDefault"> | null; tag: Tag | null;
 };
 export type TagWithExpenses = Tag & { expenses: Pick<Expense, "id" | "amount" | "date">[] };
 
@@ -30,25 +42,37 @@ export type RecentPayee = { vpa: string; name: string | null };
 
 // ─── Categories ──────────────────────────────────────────
 
+/** The defaults everyone has, plus the user's own. */
 export async function getCategories(): Promise<Category[]> {
-  return sql`SELECT * FROM "Category" ORDER BY name ASC` as unknown as Promise<Category[]>;
+  const userId = await requireUserId();
+  return sql`
+    SELECT id, name, color, icon, "userId" IS NULL AS "isDefault"
+    FROM "Category" WHERE "userId" IS NULL OR "userId" = ${userId}
+    ORDER BY lower(name)
+  ` as unknown as Promise<Category[]>;
 }
 
-export async function createCategory(data: { name: string; color: string; icon: string }): Promise<Category> {
-  await requireUserId();
-  const rows = await sql`
-    INSERT INTO "Category" (id, name, color, icon)
-    VALUES (${crypto.randomUUID()}, ${data.name}, ${data.color}, ${data.icon})
-    RETURNING *
+/** `existed` means the user already has that name, as a default or their own. Nothing is added. */
+export async function addCategory(data: { name: string; color: string }): Promise<{ name: string; existed: boolean }> {
+  const userId = await requireUserId();
+  const [existing] = await sql`
+    SELECT name FROM "Category"
+    WHERE lower(name) = lower(${data.name}) AND ("userId" IS NULL OR "userId" = ${userId}) LIMIT 1
   `;
-  revalidatePath("/expenses");
-  return rows[0] as Category;
+  if (existing) return { name: existing.name as string, existed: true };
+  await sql`
+    INSERT INTO "Category" (id, name, color, icon, "userId")
+    VALUES (${crypto.randomUUID()}, ${data.name}, ${data.color}, 'tag', ${userId})
+  `;
+  refresh();
+  return { name: data.name, existed: false };
 }
 
+/** Only the user's own categories can be deleted, never a default. */
 export async function deleteCategory(id: string) {
-  await requireUserId();
-  await sql`DELETE FROM "Category" WHERE id = ${id}`;
-  revalidatePath("/expenses");
+  const userId = await requireUserId();
+  await sql`DELETE FROM "Category" WHERE id = ${id} AND "userId" = ${userId}`;
+  refresh();
 }
 
 // ─── Tags ─────────────────────────────────────────────────
@@ -58,7 +82,7 @@ export async function getTags(): Promise<TagWithExpenses[]> {
   return sql`
     SELECT t.*,
       COALESCE((
-        SELECT json_agg(json_build_object('id', e.id, 'amount', e.amount, 'date', e.date))
+        SELECT json_agg(json_build_object('id', e.id, 'amount', e.amount, 'date', e.date AT TIME ZONE 'UTC'))
         FROM "Expense" e WHERE e."tagId" = t.id AND e."userId" = ${userId}
       ), '[]') AS expenses
     FROM "Tag" t WHERE t."userId" = ${userId}
@@ -66,51 +90,44 @@ export async function getTags(): Promise<TagWithExpenses[]> {
   ` as unknown as Promise<TagWithExpenses[]>;
 }
 
-export async function createTag(data: { name: string; color?: string; note?: string }): Promise<Tag> {
+/** `existed` means the name was taken: that tag is returned unchanged. */
+export async function createTag(data: { name: string; color?: string; note?: string }): Promise<{ tag: Tag; existed: boolean }> {
   const userId = await requireUserId();
-  const existing = await sql`SELECT * FROM "Tag" WHERE name = ${data.name} AND "userId" = ${userId} LIMIT 1`;
-  if (existing[0]) return existing[0] as Tag;
+  const existing = await sql`SELECT * FROM "Tag" WHERE lower(name) = lower(${data.name}) AND "userId" = ${userId} LIMIT 1`;
+  if (existing[0]) return { tag: existing[0] as Tag, existed: true };
   const rows = await sql`
     INSERT INTO "Tag" (id, name, color, note, "userId", "createdAt")
     VALUES (${crypto.randomUUID()}, ${data.name}, ${data.color ?? "#0ea5e9"}, ${data.note ?? null}, ${userId}, NOW())
     RETURNING *
   `;
-  revalidatePath("/expenses"); revalidatePath("/tags");
-  return rows[0] as Tag;
+  refresh();
+  return { tag: rows[0] as Tag, existed: false };
 }
 
-export async function updateTag(id: string, data: { name?: string; color?: string; note?: string | null }): Promise<Tag> {
+/** False if another tag already has that name. */
+export async function updateTag(id: string, data: { name: string; color: string; note: string | null }): Promise<boolean> {
   const userId = await requireUserId();
-  const sets: string[] = [];
-  const params: unknown[] = [];
-  const add = (col: string, val: unknown) => { params.push(val); sets.push(`"${col}" = $${params.length}`); };
-  if (data.name !== undefined) add("name", data.name);
-  if (data.color !== undefined) add("color", data.color);
-  if (data.note !== undefined) add("note", data.note);
-  if (sets.length === 0) {
-    const rows = await sql`SELECT * FROM "Tag" WHERE id = ${id} AND "userId" = ${userId} LIMIT 1`;
-    return rows[0] as Tag;
-  }
-  params.push(id); params.push(userId);
-  const rows = await sql(
-    `UPDATE "Tag" SET ${sets.join(", ")} WHERE id = $${params.length - 1} AND "userId" = $${params.length} RETURNING *`,
-    params,
-  );
-  revalidatePath("/expenses"); revalidatePath("/tags");
-  return rows[0] as Tag;
+  const taken = await sql`SELECT 1 FROM "Tag" WHERE lower(name) = lower(${data.name}) AND "userId" = ${userId} AND id <> ${id} LIMIT 1`;
+  if (taken[0]) return false;
+  await sql`
+    UPDATE "Tag" SET name = ${data.name}, color = ${data.color}, note = ${data.note}
+    WHERE id = ${id} AND "userId" = ${userId}
+  `;
+  refresh();
+  return true;
 }
 
 export async function deleteTag(id: string) {
   const userId = await requireUserId();
   await sql`DELETE FROM "Tag" WHERE id = ${id} AND "userId" = ${userId}`;
-  revalidatePath("/expenses"); revalidatePath("/tags");
+  refresh();
 }
 
 // ─── Expenses ─────────────────────────────────────────────
 
 export async function getExpenses(filters?: {
   categoryId?: string; tagId?: string; tagMode?: "eq" | "ne";
-  search?: string; from?: Date; to?: Date;
+  search?: string; from?: Date; before?: Date;
 }): Promise<ExpenseWithRelations[]> {
   const userId = await requireUserId();
   const params: unknown[] = [userId];
@@ -127,28 +144,29 @@ export async function getExpenses(filters?: {
     );
   }
   if (filters?.search) {
-    const pat = p(`%${filters.search}%`);
+    const pat = p(`%${filters.search.replace(/[\\%_]/g, "\\$&")}%`);
     conds.push(`(e.description ILIKE ${pat} OR e.note ILIKE ${pat} OR EXISTS (SELECT 1 FROM "Tag" t WHERE t.id = e."tagId" AND t.name ILIKE ${pat}))`);
   }
   if (filters?.from) conds.push(`e.date >= ${p(filters.from)}`);
-  if (filters?.to) conds.push(`e.date <= ${p(filters.to)}`);
+  if (filters?.before) conds.push(`e.date < ${p(filters.before)}`);
 
   return sql(
     `SELECT e.*,
       (SELECT row_to_json(c.*) FROM "Category" c WHERE c.id = e."categoryId") AS category,
       (SELECT row_to_json(t.*) FROM "Tag" t WHERE t.id = e."tagId") AS tag
     FROM "Expense" e WHERE ${conds.join(" AND ")}
-    ORDER BY e."createdAt" DESC`,
+    ORDER BY ${DAY} DESC, e."createdAt" DESC`,
     params,
   ) as unknown as Promise<ExpenseWithRelations[]>;
 }
 
 export async function createExpense(data: {
   amount: number; description: string; date: Date;
-  categoryId?: string; tagId?: string; note?: string; paymentMethod?: string;
+  categoryId?: string | null; tagId?: string | null; note?: string | null; paymentMethod?: string | null;
   payeeVpa?: string; payeeName?: string;
 }): Promise<Expense> {
   const userId = await requireUserId();
+  checkExpense(data);
   const rows = await sql`
     INSERT INTO "Expense" (id, amount, description, date, "categoryId", "tagId", note, "paymentMethod", "payeeVpa", "payeeName", "userId", "createdAt", "updatedAt")
     VALUES (${crypto.randomUUID()}, ${data.amount}, ${data.description}, ${data.date},
@@ -157,15 +175,16 @@ export async function createExpense(data: {
             ${data.payeeVpa ?? null}, ${data.payeeName ?? null}, ${userId}, NOW(), NOW())
     RETURNING *
   `;
-  revalidatePath("/"); revalidatePath("/expenses"); revalidatePath("/reports"); revalidatePath("/tags");
+  refresh();
   return rows[0] as Expense;
 }
 
 export async function updateExpense(id: string, data: {
   amount?: number; description?: string; date?: Date;
-  categoryId?: string | null; tagId?: string | null; note?: string; paymentMethod?: string | null;
+  categoryId?: string | null; tagId?: string | null; note?: string | null; paymentMethod?: string | null;
 }): Promise<Expense> {
   const userId = await requireUserId();
+  checkExpense(data);
   const sets: string[] = ['"updatedAt" = NOW()'];
   const params: unknown[] = [];
   const add = (col: string, val: unknown) => { params.push(val); sets.push(`"${col}" = $${params.length}`); };
@@ -178,14 +197,14 @@ export async function updateExpense(id: string, data: {
   if (data.paymentMethod !== undefined) add("paymentMethod", data.paymentMethod);
   params.push(id); params.push(userId);
   const rows = await sql(`UPDATE "Expense" SET ${sets.join(", ")} WHERE id = $${params.length - 1} AND "userId" = $${params.length} RETURNING *`, params);
-  revalidatePath("/"); revalidatePath("/expenses"); revalidatePath("/reports"); revalidatePath("/tags");
+  refresh();
   return rows[0] as Expense;
 }
 
 export async function deleteExpense(id: string) {
   const userId = await requireUserId();
   await sql`DELETE FROM "Expense" WHERE id = ${id} AND "userId" = ${userId}`;
-  revalidatePath("/"); revalidatePath("/expenses"); revalidatePath("/reports"); revalidatePath("/tags");
+  refresh();
 }
 
 // ─── UPI Pay: pending payments + recent payees ────────────
@@ -211,7 +230,7 @@ export async function createPendingPayment(data: {
             ${data.note ?? null}, ${data.paymentMethod ?? null}, ${userId}, NOW())
     RETURNING *
   `;
-  revalidatePath("/", "layout");
+  refresh();
   return rows[0] as PendingPayment;
 }
 
@@ -228,13 +247,13 @@ export async function confirmPendingPayment(id: string): Promise<void> {
     SELECT ${crypto.randomUUID()}, amount, description, NOW(), "categoryId", "tagId", note, "paymentMethod", "payeeVpa", "payeeName", "userId", NOW(), NOW()
     FROM moved
   `;
-  revalidatePath("/", "layout");
+  refresh();
 }
 
 export async function deletePendingPayment(id: string): Promise<void> {
   const userId = await requireUserId();
   await sql`DELETE FROM "PendingPayment" WHERE id = ${id} AND "userId" = ${userId}`;
-  revalidatePath("/", "layout");
+  refresh();
 }
 
 // Distinct payees from confirmed expenses, most-recently-used first.
@@ -255,12 +274,10 @@ export async function getRecentPayees(): Promise<RecentPayee[]> {
 
 export async function getDashboardStats() {
   const userId = await requireUserId();
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-
-  // Oldest month shown in the 6-month trend.
-  const trendStart = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+  const { year, month } = currentMonth();
+  const monthStart = startOfMonth(year, month);
+  const nextMonth = startOfMonth(year, month + 1);
+  const trendStart = startOfMonth(year, month - 5); // oldest month in the 6-month trend
 
   const [scalarRow, recentExpenses, trendRows, byCategoryRows] = await Promise.all([
     // All-time count/avg + this-month total in a single pass.
@@ -268,21 +285,22 @@ export async function getDashboardStats() {
       SELECT
         COUNT(*) AS count,
         COALESCE(AVG(amount), 0) AS avg,
-        COALESCE(SUM(amount) FILTER (WHERE date >= ${monthStart} AND date <= ${monthEnd}), 0) AS month_total
+        COALESCE(SUM(amount) FILTER (WHERE date >= ${monthStart} AND date < ${nextMonth}), 0) AS month_total
       FROM "Expense" WHERE "userId" = ${userId}
     `,
-    sql`
-      SELECT e.*,
+    sql(
+      `SELECT e.*,
         (SELECT row_to_json(c.*) FROM "Category" c WHERE c.id = e."categoryId") AS category,
         (SELECT row_to_json(t.*) FROM "Tag" t WHERE t.id = e."tagId") AS tag
-      FROM "Expense" e WHERE e."userId" = ${userId}
-      ORDER BY e."createdAt" DESC LIMIT 8
-    `,
+      FROM "Expense" e WHERE e."userId" = $1
+      ORDER BY ${DAY} DESC, e."createdAt" DESC LIMIT 8`,
+      [userId],
+    ),
     // Whole 6-month trend in one grouped query instead of 6 round-trips.
     sql`
-      SELECT date_trunc('month', date) AS month, COALESCE(SUM(amount), 0) AS amount
+      SELECT to_char(date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month, SUM(amount) AS amount
       FROM "Expense"
-      WHERE "userId" = ${userId} AND date >= ${trendStart} AND date <= ${monthEnd}
+      WHERE "userId" = ${userId} AND date >= ${trendStart} AND date < ${nextMonth}
       GROUP BY 1
     `,
     // Top categories this month
@@ -290,7 +308,7 @@ export async function getDashboardStats() {
       SELECT c.name, c.color, COALESCE(SUM(e.amount), 0) AS total, COUNT(e.id) AS count
       FROM "Category" c
       JOIN "Expense" e ON e."categoryId" = c.id
-      WHERE e."userId" = ${userId} AND e.date >= ${monthStart} AND e.date <= ${monthEnd}
+      WHERE e."userId" = ${userId} AND e.date >= ${monthStart} AND e.date < ${nextMonth}
       GROUP BY c.id, c.name, c.color
       ORDER BY total DESC
       LIMIT 5
@@ -299,17 +317,12 @@ export async function getDashboardStats() {
 
   // Map grouped sums back onto a fixed 6-slot (oldest → newest) timeline,
   // filling months with no spending as 0.
-  const trendByMonth = new Map(
-    (trendRows as { month: string; amount: number }[]).map(r => [
-      new Date(r.month).getFullYear() * 12 + new Date(r.month).getMonth(),
-      Number(r.amount),
-    ]),
-  );
+  const trendByMonth = new Map(trendRows.map((r) => [r.month as string, Number(r.amount)]));
   const monthlyTrend = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+    const m = shiftMonth(year, month, i - 5);
     return {
-      month: d.toLocaleString("default", { month: "short", year: "2-digit" }),
-      amount: trendByMonth.get(d.getFullYear() * 12 + d.getMonth()) ?? 0,
+      month: `${MONTHS_SHORT[m.month - 1]} ${String(m.year).slice(2)}`,
+      amount: trendByMonth.get(dayKey(startOfMonth(m.year, m.month)).slice(0, 7)) ?? 0,
     };
   });
 
@@ -322,48 +335,4 @@ export async function getDashboardStats() {
     topCategories: (byCategoryRows as { name: string; color: string; total: number; count: number }[])
       .map(r => ({ name: r.name, color: r.color, total: Number(r.total), count: Number(r.count) })),
   };
-}
-
-// ─── Seed ─────────────────────────────────────────────────
-
-// Runs from the root layout on every request, so it must be cheap and safe:
-// it skips work once seeded, and never throws (a transient DB outage should
-// degrade gracefully, not 500 the entire app).
-let categoriesSeeded = false;
-
-export async function seedDatabase() {
-  if (categoriesSeeded) return;
-  try {
-    const existing = await sql`SELECT 1 FROM "Category" LIMIT 1`;
-    if (existing.length > 0) {
-      categoriesSeeded = true;
-      return;
-    }
-    const { CATEGORY_DEFAULTS } = await import("./utils");
-    await Promise.all(
-      CATEGORY_DEFAULTS.map((cat) =>
-        sql`
-          INSERT INTO "Category" (id, name, color, icon)
-          VALUES (${crypto.randomUUID()}, ${cat.name}, ${cat.color}, ${cat.icon})
-          ON CONFLICT (name) DO NOTHING
-        `
-      )
-    );
-    categoriesSeeded = true;
-  } catch (err) {
-    // Best-effort: leave categoriesSeeded false so a later request can retry.
-    console.error("seedDatabase skipped (DB unavailable):", err);
-  }
-}
-
-export async function addCategory(data: { name: string; color: string }): Promise<Category> {
-  await requireUserId();
-  const rows = await sql`
-    INSERT INTO "Category" (id, name, color, icon)
-    VALUES (${crypto.randomUUID()}, ${data.name}, ${data.color}, 'tag')
-    ON CONFLICT (name) DO UPDATE SET color = EXCLUDED.color
-    RETURNING *
-  `;
-  revalidatePath("/expenses");
-  return rows[0] as Category;
 }

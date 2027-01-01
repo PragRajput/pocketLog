@@ -13,8 +13,8 @@ import { createCognito, isAuthError, type CognitoConfig } from "@/lib/cognito";
 type Step = "signIn" | "signUp" | "confirm" | "forgot" | "reset";
 
 const STEPS: Record<Step, { title: string; action: string; busy: string }> = {
-  signIn: { title: "Sign in to your account", action: "Sign In", busy: "Signing in…" },
-  signUp: { title: "Create your account", action: "Create Account", busy: "Creating account…" },
+  signIn: { title: "Sign in", action: "Sign in", busy: "Signing in…" },
+  signUp: { title: "Create your account", action: "Create account", busy: "Creating account…" },
   confirm: { title: "Check your email", action: "Confirm", busy: "Confirming…" },
   forgot: { title: "Reset your password", action: "Email me a code", busy: "Sending…" },
   reset: { title: "Choose a new password", action: "Save and sign in", busy: "Saving…" },
@@ -157,13 +157,13 @@ export function AuthScreen({ initialStep, cognito }: { initialStep: "signIn" | "
           <form method="post" onSubmit={onSubmit} className="space-y-4">
             {needsCode && (
               <p className="text-sm text-gray-600">
-                Enter the code sent to <span className="font-medium text-gray-900 break-all">{email}</span>. It can take a minute, so check spam too.
+                Enter the code sent to <span className="font-medium text-gray-900 break-all">{email}</span>. Not there after a minute? Check your spam.
               </p>
             )}
 
             {step === "signUp" && (
               <div className="space-y-1.5">
-                <Label htmlFor="name">Your Name</Label>
+                <Label htmlFor="name">Your name</Label>
                 <Input id="name" name="name" autoComplete="name" maxLength={80} className="text-base" />
               </div>
             )}
@@ -192,7 +192,7 @@ export function AuthScreen({ initialStep, cognito }: { initialStep: "signIn" | "
                 <div className="flex items-center justify-between">
                   <Label htmlFor="password">{step === "reset" ? "New password" : "Password"}</Label>
                   {step === "signIn" && (
-                    <button type="button" className={`text-xs ${link}`} disabled={busy} onClick={() => goTo("forgot")}>
+                    <button type="button" className={`-my-2 py-2 text-xs ${link}`} disabled={busy} onClick={() => goTo("forgot")}>
                       Forgot password?
                     </button>
                   )}
@@ -208,7 +208,7 @@ export function AuthScreen({ initialStep, cognito }: { initialStep: "signIn" | "
                   <button
                     type="button" onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 rounded-lg p-2 text-gray-500 hover:text-gray-800"
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>

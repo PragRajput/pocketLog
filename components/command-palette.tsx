@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   LayoutDashboard, Receipt, CreditCard, BarChart3, Tag,
-  Search, ArrowRight, Plus,
+  Search, ArrowRight, Plus, Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -16,8 +16,25 @@ const PAGES = [
   { label: "Expenses", href: "/expenses", icon: Receipt, keywords: ["transactions", "list"] },
   { label: "EMIs", href: "/emis", icon: CreditCard, keywords: ["loan", "installment"] },
   { label: "Tags", href: "/tags", icon: Tag, keywords: ["labels", "group"] },
-  { label: "Reports", href: "/reports", icon: BarChart3, keywords: ["analytics", "chart"] },
+  { label: "Reports", href: "/reports", icon: BarChart3, keywords: ["analytics", "chart", "month"] },
+  { label: "Settings", href: "/settings", icon: Settings, keywords: ["categories", "sms", "bank"] },
 ];
+
+const OPEN_EVENT = "pocketlog:search";
+
+/** Sits in the web menu; opens the palette. */
+export function SearchButton() {
+  return (
+    <button
+      type="button" onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))}
+      className="flex w-full items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-600 transition-colors hover:border-gray-300 hover:text-gray-900"
+    >
+      <Search size={15} />
+      <span className="flex-1 text-left">Search</span>
+      <kbd className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-700">⌘K</kbd>
+    </button>
+  );
+}
 
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
@@ -26,21 +43,26 @@ export function CommandPalette() {
   const router = useRouter();
   const [, startTransition] = useTransition();
 
+  function toggle(next: boolean) {
+    if (next) { setQuery(""); setActiveIdx(0); }
+    setOpen(next);
+  }
+
   // Cmd+K / Ctrl+K to open
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
-        setOpen((v) => !v);
+        toggle(!open);
       }
     }
+    const onOpen = () => toggle(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  // reset on open
-  useEffect(() => {
-    if (open) { setQuery(""); setActiveIdx(0); }
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_EVENT, onOpen);
+    };
   }, [open]);
 
   const q = query.toLowerCase().trim();
@@ -52,25 +74,14 @@ export function CommandPalette() {
       p.keywords.some((k) => k.includes(q))
   );
 
-  const searchAction = q
-    ? [{ label: `Search expenses for "${query}"`, href: `/expenses?search=${encodeURIComponent(query)}`, icon: Search }]
-    : [];
-
-  const addAction = q
-    ? []
-    : [{ label: "Add new expense", href: "/__add_expense__", icon: Plus }];
-
-  const allResults = [...addAction, ...pageResults, ...searchAction];
+  // Searching expenses comes first unless the words match a page.
+  const allResults = q
+    ? [...pageResults, { label: `Search expenses for “${query.trim()}”`, href: `/expenses?search=${encodeURIComponent(query.trim())}`, icon: Search }]
+    : [{ label: "Add expense", href: "/expenses?add=1", icon: Plus }, ...pageResults];
 
   function go(href: string) {
     setOpen(false);
-    if (href === "/__add_expense__") {
-      // navigate to expenses and programmatically open form isn't trivial;
-      // just navigate to expenses page
-      startTransition(() => router.push("/expenses?add=1"));
-    } else {
-      startTransition(() => router.push(href));
-    }
+    startTransition(() => router.push(href));
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -86,44 +97,29 @@ export function CommandPalette() {
   }
 
   return (
-    <>
-      {/* Trigger hint in sidebar — desktop only */}
-      <button
-        onClick={() => setOpen(true)}
-        className="hidden md:flex fixed bottom-14 left-3 right-3 w-[calc(15rem-1.5rem)] items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-400 hover:border-gray-300 hover:text-gray-600 transition-colors z-20"
-        style={{ width: "calc(15rem - 1.5rem)" }}
-      >
-        <Search size={13} />
-        <span className="flex-1 text-left">Search…</span>
-        <kbd className="text-[10px] font-mono bg-gray-100 px-1.5 py-0.5 rounded">⌘K</kbd>
-      </button>
-
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={toggle}>
         <DialogContent className="p-0 gap-0 max-w-lg overflow-hidden">
-          <DialogTitle className="sr-only">Command palette</DialogTitle>
+          <DialogTitle className="sr-only">Search</DialogTitle>
           <DialogDescription className="sr-only">
-            Search pages and expenses, or jump to an action.
+            Find a page or an expense.
           </DialogDescription>
           {/* Search input */}
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100">
-            <Search className="h-4 w-4 text-gray-400 flex-shrink-0" />
+          <div className="flex items-center gap-3 py-4 pl-4 pr-14 border-b border-gray-100">
+            <Search className="h-4 w-4 text-gray-500 flex-shrink-0" />
             <input
               autoFocus
-              className="flex-1 text-sm text-gray-900 placeholder:text-gray-400 outline-none bg-transparent"
-              placeholder="Search pages, expenses…"
+              className="flex-1 text-sm text-gray-900 placeholder:text-gray-500 outline-none bg-transparent"
+              aria-label="Search" placeholder="Search pages and expenses"
               value={query}
               onChange={(e) => { setQuery(e.target.value); setActiveIdx(0); }}
               onKeyDown={onKeyDown}
             />
-            <kbd className="text-[10px] font-mono text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded hidden sm:block">
-              esc
-            </kbd>
           </div>
 
           {/* Results */}
           <div className="max-h-80 overflow-y-auto py-1.5">
             {allResults.length === 0 ? (
-              <p className="text-sm text-gray-400 text-center py-8">No results</p>
+              <p className="py-8 text-center text-sm text-gray-600">No results</p>
             ) : (
               allResults.map((item, i) => {
                 const Icon = item.icon;
@@ -141,7 +137,7 @@ export function CommandPalette() {
                   >
                     <Icon
                       size={15}
-                      className={i === activeIdx ? "text-indigo-500" : "text-gray-400"}
+                      className={i === activeIdx ? "text-indigo-500" : "text-gray-500"}
                     />
                     <span className="flex-1">{item.label}</span>
                     <ArrowRight size={13} className="text-gray-300" />
@@ -151,13 +147,7 @@ export function CommandPalette() {
             )}
           </div>
 
-          <div className="border-t border-gray-100 px-4 py-2 flex items-center gap-3 text-[11px] text-gray-400">
-            <span><kbd className="font-mono">↑↓</kbd> navigate</span>
-            <span><kbd className="font-mono">↵</kbd> open</span>
-            <span><kbd className="font-mono">esc</kbd> close</span>
-          </div>
         </DialogContent>
       </Dialog>
-    </>
   );
 }

@@ -15,13 +15,18 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- Categories are shared by all users; the app upserts them by name.
+-- No "userId" = a default category: everyone has it and nobody can delete it.
+-- With a "userId" it belongs to that user only.
 CREATE TABLE IF NOT EXISTS "Category" (
   id TEXT PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
   color TEXT NOT NULL DEFAULT '#6366f1',
   icon TEXT NOT NULL DEFAULT 'tag'
 );
+ALTER TABLE "Category" ADD COLUMN IF NOT EXISTS "userId" TEXT REFERENCES "User"(id) ON DELETE CASCADE;
+ALTER TABLE "Category" DROP CONSTRAINT IF EXISTS "Category_name_key"; -- two users can pick the same name
+CREATE UNIQUE INDEX IF NOT EXISTS idx_category_default_name ON "Category"(lower(name)) WHERE "userId" IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_category_user_name ON "Category"("userId", lower(name)) WHERE "userId" IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS "Tag" (
   id TEXT PRIMARY KEY,
@@ -122,26 +127,60 @@ CREATE INDEX IF NOT EXISTS idx_expense_tag ON "Expense"("tagId");
 CREATE INDEX IF NOT EXISTS idx_pending_user ON "PendingPayment"("userId");
 CREATE INDEX IF NOT EXISTS idx_emi_user_status ON "EMI"("userId", status);
 
--- Default categories (mirrors CATEGORY_DEFAULTS in lib/utils.ts). Only on an
--- empty table, so categories deleted in Settings don't return on re-run.
+-- A waiting payment must not point at a deleted category or tag, or it can't be logged.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'PendingPayment_categoryId_fkey') THEN
+    UPDATE "PendingPayment" SET "categoryId" = NULL WHERE "categoryId" NOT IN (SELECT id FROM "Category");
+    UPDATE "PendingPayment" SET "tagId" = NULL WHERE "tagId" NOT IN (SELECT id FROM "Tag");
+    ALTER TABLE "PendingPayment"
+      ADD CONSTRAINT "PendingPayment_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "Category"(id) ON DELETE SET NULL,
+      ADD CONSTRAINT "PendingPayment_tagId_fkey" FOREIGN KEY ("tagId") REFERENCES "Tag"(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
+-- Default categories. To add one or change a colour, edit this list and deploy.
+-- lib/category-hints.ts uses these names.
 INSERT INTO "Category" (id, name, color, icon)
 SELECT gen_random_uuid()::text, v.name, v.color, v.icon
 FROM (VALUES
   ('Groceries', '#22c55e', 'shopping-cart'),
   ('Food', '#b45309', 'cookie'),
   ('Dining Out', '#f97316', 'utensils'),
-  ('Petrol / Fuel', '#f59e0b', 'fuel'),
+  ('Shopping', '#e11d48', 'shopping-bag'),
+  ('Clothing', '#ec4899', 'shirt'),
+  ('Personal Care', '#f472b6', 'scissors'),
+  ('Travel', '#0284c7', 'plane'),
+  ('Hotel / Stay', '#7c3aed', 'bed'),
   ('Auto / Cab', '#0ea5e9', 'car'),
-  ('Electricity Bill', '#eab308', 'zap'),
-  ('Mobile / Internet', '#8b5cf6', 'smartphone'),
-  ('Medical', '#ef4444', 'heart'),
-  ('Education', '#6366f1', 'graduation-cap'),
-  ('Clothing', '#ec4899', 'shopping-bag'),
-  ('Entertainment', '#a855f7', 'tv'),
+  ('Petrol / Fuel', '#f59e0b', 'fuel'),
   ('Rent', '#14b8a6', 'home'),
   ('Household', '#84cc16', 'wrench'),
-  ('Money Transfer', '#06b6d4', 'send'),
+  ('House Help', '#0f766e', 'users'),
+  ('Electricity Bill', '#eab308', 'zap'),
+  ('Gas / Water Bill', '#ea580c', 'flame'),
+  ('Mobile / Internet', '#8b5cf6', 'smartphone'),
+  ('Subscriptions', '#c026d3', 'repeat'),
+  ('Entertainment', '#a855f7', 'tv'),
+  ('Medical', '#ef4444', 'heart'),
+  ('Fitness', '#65a30d', 'dumbbell'),
+  ('Education', '#6366f1', 'graduation-cap'),
+  ('Insurance', '#1d4ed8', 'shield'),
+  ('Loan / EMI', '#475569', 'landmark'),
+  ('Taxes / Fees', '#78716c', 'file-text'),
   ('Investment', '#10b981', 'trending-up'),
+  ('Money Transfer', '#06b6d4', 'send'),
+  ('Gifts / Donations', '#be123c', 'gift'),
   ('Other', '#64748b', 'tag')
 ) AS v(name, color, icon)
-WHERE NOT EXISTS (SELECT 1 FROM "Category");
+ON CONFLICT (lower(name)) WHERE "userId" IS NULL
+DO UPDATE SET name = excluded.name, color = excluded.color, icon = excluded.icon;
+
+-- If a user already made a category that is now a default, move its payments to the default.
+UPDATE "Expense" e SET "categoryId" = d.id FROM "Category" c, "Category" d
+WHERE e."categoryId" = c.id AND c."userId" IS NOT NULL AND d."userId" IS NULL AND lower(d.name) = lower(c.name);
+UPDATE "PendingPayment" p SET "categoryId" = d.id FROM "Category" c, "Category" d
+WHERE p."categoryId" = c.id AND c."userId" IS NOT NULL AND d."userId" IS NULL AND lower(d.name) = lower(c.name);
+UPDATE "DetectedPayment" p SET "categoryId" = d.id FROM "Category" c, "Category" d
+WHERE p."categoryId" = c.id AND c."userId" IS NOT NULL AND d."userId" IS NULL AND lower(d.name) = lower(c.name);
+DELETE FROM "Category" c USING "Category" d
+WHERE c."userId" IS NOT NULL AND d."userId" IS NULL AND lower(d.name) = lower(c.name);

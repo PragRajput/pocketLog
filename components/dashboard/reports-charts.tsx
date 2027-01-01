@@ -3,13 +3,14 @@
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
-import { formatCurrency } from "@/lib/utils";
+import { formatAxis, formatCurrency } from "@/lib/utils";
 
 interface Props {
   daily: { day: string; amount: number }[];
+  month: string;
 }
 
-export function ReportsCharts({ daily }: Props) {
+export function ReportsCharts({ daily, month }: Props) {
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={daily} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
@@ -18,17 +19,19 @@ export function ReportsCharts({ daily }: Props) {
           dataKey="day"
           axisLine={false}
           tickLine={false}
-          tick={{ fontSize: 10, fill: "#94a3b8" }}
-          interval={1}
+          tick={{ fontSize: 11, fill: "#4b5563" }}
+          interval="preserveStartEnd"
+          minTickGap={12}
         />
         <YAxis
           axisLine={false}
           tickLine={false}
-          tick={{ fontSize: 10, fill: "#94a3b8" }}
-          tickFormatter={(v) => v === 0 ? "" : `₹${(v / 1000).toFixed(0)}k`}
-          width={40}
+          tick={{ fontSize: 11, fill: "#4b5563" }}
+          tickFormatter={formatAxis}
+          width={48}
         />
         <Tooltip
+          labelFormatter={(day) => `${day} ${month}`}
           formatter={(v) => [formatCurrency(Number(v)), "Spent"]}
           contentStyle={{
             border: "none", borderRadius: "10px",

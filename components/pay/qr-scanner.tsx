@@ -3,22 +3,25 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 interface Props {
-  onResult: (text: string) => void;
+  /** Return false if the code can't be used, and scanning carries on. */
+  onResult: (text: string) => boolean;
 }
+
+const RETRY_MS = 2500;
 
 // Camera QR scanner backed by html5-qrcode (loaded lazily, client-only).
 export function QrScanner({ onResult }: Props) {
-  const regionId = "qr-region-" + useId().replace(/[:]/g, "");
-  const [error, setError] = useState<string | null>(null);
-  // Keep the latest callback without re-running the effect.
+  const regionId = "qr-region-" + useId().replace(/\W/g, "");
+  const [error, setError] = useState(false);
+  // Keep the latest callback without restarting the camera.
   const onResultRef = useRef(onResult);
-  onResultRef.current = onResult;
+  useEffect(() => { onResultRef.current = onResult; }, [onResult]);
 
   useEffect(() => {
     let cancelled = false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let scanner: any = null;
-    let handled = false;
+    let nextScanAt = 0;
 
     import("html5-qrcode")
       .then(({ Html5Qrcode }) => {
@@ -26,24 +29,21 @@ export function QrScanner({ onResult }: Props) {
         scanner = new Html5Qrcode(regionId, false);
         return scanner.start(
           { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 230, height: 230 } },
+          // Sized to the picture: a fixed box is wider than the video on small phones.
+          { fps: 10, qrbox: (w: number, h: number) => { const side = Math.floor(Math.min(w, h) * 0.75); return { width: side, height: side }; } },
           (decoded: string) => {
-            if (handled) return;
-            handled = true;
-            onResultRef.current(decoded);
+            if (Date.now() < nextScanAt) return;
+            nextScanAt = onResultRef.current(decoded) ? Infinity : Date.now() + RETRY_MS;
           },
-          () => { /* ignore per-frame decode misses */ },
+          () => { /* no code in this frame */ },
         );
       })
-      .catch((err) => {
-        if (!cancelled) setError(err?.message ?? "Unable to access the camera. Grant camera permission and use HTTPS.");
-      });
+      .catch(() => { if (!cancelled) setError(true); });
 
     return () => {
       cancelled = true;
-      if (scanner) {
-        scanner.stop().then(() => scanner.clear()).catch(() => {});
-      }
+      // stop() throws straight away if the camera never started.
+      try { scanner?.stop().then(() => scanner.clear()).catch(() => {}); } catch { /* nothing to stop */ }
     };
   }, [regionId]);
 
@@ -51,9 +51,11 @@ export function QrScanner({ onResult }: Props) {
     <div className="space-y-2">
       <div id={regionId} className="w-full overflow-hidden rounded-xl bg-black/5 [&_video]:rounded-xl" />
       {error ? (
-        <p className="text-xs text-red-500">{error}</p>
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          Couldn&apos;t open the camera. Allow camera access for Pocketlog in your browser settings, or go back and type the UPI ID.
+        </p>
       ) : (
-        <p className="text-xs text-gray-400 text-center">Point your camera at the shop&apos;s UPI QR code.</p>
+        <p className="text-center text-sm text-gray-600">Point your camera at the UPI QR code.</p>
       )}
     </div>
   );

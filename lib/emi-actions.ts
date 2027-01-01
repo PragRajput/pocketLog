@@ -49,10 +49,10 @@ export async function getActiveEMIs(): Promise<EMIWithPayments[]> {
 }
 
 export async function createEMI(data: {
-  name: string; lender?: string; amount: number; tenure: number;
-  startMonth: number; startYear: number; processingFee?: number;
-  gstOnFee?: number; otherCharges?: number; otherChargesNote?: string;
-  note?: string;
+  name: string; lender?: string | null; amount: number; tenure: number;
+  startMonth: number; startYear: number; processingFee?: number | null;
+  gstOnFee?: number | null; otherCharges?: number | null; otherChargesNote?: string | null;
+  note?: string | null;
   alreadyPaid?: number;
 }) {
   const userId = await requireUserId();
@@ -86,14 +86,14 @@ export async function createEMI(data: {
     );
   }
 
-  revalidatePath("/"); revalidatePath("/emis");
+  revalidatePath("/", "layout");
 }
 
 export async function updateEMI(id: string, data: {
-  name?: string; lender?: string; amount?: number; tenure?: number;
+  name?: string; lender?: string | null; amount?: number; tenure?: number;
   startMonth?: number; startYear?: number; processingFee?: number | null;
-  gstOnFee?: number | null; otherCharges?: number | null; otherChargesNote?: string;
-  note?: string;
+  gstOnFee?: number | null; otherCharges?: number | null; otherChargesNote?: string | null;
+  note?: string | null;
 }) {
   const userId = await requireUserId();
   const sets: string[] = ['"updatedAt" = NOW()'];
@@ -115,14 +115,14 @@ export async function updateEMI(id: string, data: {
     `UPDATE "EMI" SET ${sets.join(", ")} WHERE id = $${params.length - 1} AND "userId" = $${params.length} RETURNING *`,
     params,
   );
-  revalidatePath("/"); revalidatePath("/emis");
+  revalidatePath("/", "layout");
   return rows[0];
 }
 
 export async function deleteEMI(id: string) {
   const userId = await requireUserId();
   await sql`DELETE FROM "EMI" WHERE id = ${id} AND "userId" = ${userId}`;
-  revalidatePath("/"); revalidatePath("/emis");
+  revalidatePath("/", "layout");
 }
 
 export async function markEMIPaid(emiId: string, month: number, year: number, installmentNo: number) {
@@ -134,7 +134,7 @@ export async function markEMIPaid(emiId: string, month: number, year: number, in
     WHERE EXISTS (SELECT 1 FROM "EMI" WHERE id = ${emiId} AND "userId" = ${userId})
     ON CONFLICT ("emiId", month, year) DO UPDATE SET "paidAt" = NOW()
   `;
-  revalidatePath("/"); revalidatePath("/emis");
+  revalidatePath("/", "layout");
 }
 
 export async function unmarkEMIPaid(emiId: string, month: number, year: number) {
@@ -144,17 +144,17 @@ export async function unmarkEMIPaid(emiId: string, month: number, year: number) 
     WHERE "emiId" = ${emiId} AND month = ${month} AND year = ${year}
       AND EXISTS (SELECT 1 FROM "EMI" WHERE id = ${emiId} AND "userId" = ${userId})
   `;
-  revalidatePath("/"); revalidatePath("/emis");
+  revalidatePath("/", "layout");
 }
 
 export async function closeEMI(id: string) {
   const userId = await requireUserId();
   await sql`UPDATE "EMI" SET status = 'closed', "closedAt" = NOW(), "updatedAt" = NOW() WHERE id = ${id} AND "userId" = ${userId}`;
-  revalidatePath("/"); revalidatePath("/emis");
+  revalidatePath("/", "layout");
 }
 
 export async function reopenEMI(id: string) {
   const userId = await requireUserId();
   await sql`UPDATE "EMI" SET status = 'active', "closedAt" = NULL, "updatedAt" = NOW() WHERE id = ${id} AND "userId" = ${userId}`;
-  revalidatePath("/"); revalidatePath("/emis");
+  revalidatePath("/", "layout");
 }

@@ -11,19 +11,20 @@ import { Bell, CheckCircle2, ChevronRight, X } from "lucide-react";
 import { DetectedItem } from "./detected-item";
 import { PendingItem } from "./pending-item";
 
-interface Category { id: string; name: string; color: string }
+interface Option { id: string; name: string; color: string }
 
 const ReviewContext = createContext({ count: 0, total: 0, openPanel: () => {} });
 
 interface ProviderProps {
   detected: DetectedPayment[];
   pending: PendingPayment[];
-  categories: Category[];
+  categories: Option[];
+  tags: Option[];
   children: React.ReactNode;
 }
 
 // Everything waiting for a yes or no: bank SMS payments and unconfirmed Scan & Pay.
-export function ReviewProvider({ detected, pending, categories, children }: ProviderProps) {
+export function ReviewProvider({ detected, pending, categories, tags, children }: ProviderProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -50,7 +51,7 @@ export function ReviewProvider({ detected, pending, categories, children }: Prov
           <DialogOverlay className="md:bg-black/20 md:backdrop-blur-none" />
           <DialogPrimitive.Content
             ref={panel}
-            // Focusing the first name field would pop up the phone keyboard.
+            // Nothing in the list should look pre-selected.
             onOpenAutoFocus={(e) => { e.preventDefault(); panel.current?.focus(); }}
             className={cn(
               "review-panel fixed z-50 flex flex-col bg-slate-50 shadow-xl focus:outline-none",
@@ -63,10 +64,10 @@ export function ReviewProvider({ detected, pending, categories, children }: Prov
               <div className="min-w-0 flex-1">
                 <DialogPrimitive.Title className="text-base font-semibold text-gray-900">Payments to review</DialogPrimitive.Title>
                 <DialogPrimitive.Description className="mt-0.5 text-xs text-gray-500">
-                  {count ? "These aren't in your expenses yet." : "Nothing is waiting for you."}
+                  {count ? "These aren't in your expenses yet." : "Nothing to review."}
                 </DialogPrimitive.Description>
               </div>
-              <DialogPrimitive.Close aria-label="Close" className="-mr-1.5 rounded-lg p-1.5 text-gray-500 hover:bg-gray-200/60">
+              <DialogPrimitive.Close aria-label="Close" className="-mr-2 -mt-1 rounded-lg p-2 text-gray-500 hover:bg-gray-200/60">
                 <X className="h-5 w-5" />
               </DialogPrimitive.Close>
             </div>
@@ -76,16 +77,18 @@ export function ReviewProvider({ detected, pending, categories, children }: Prov
                 <div className="flex flex-col items-center px-6 py-10 text-center">
                   <CheckCircle2 className="h-10 w-10 text-emerald-500" />
                   <p className="mt-3 text-sm font-semibold text-gray-900">All caught up</p>
-                  <p className="mt-1 text-xs text-gray-500">Payments found in your bank SMS will show up here.</p>
+                  <p className="mt-1 text-xs text-gray-500">When your bank texts you about a payment, it shows up here.</p>
                 </div>
               )}
               {detected.length > 0 && (
-                <Group title="Detected payments" hint="From your bank SMS">
-                  {detected.map((p) => <DetectedItem key={p.id} payment={p} categories={categories} />)}
+                <Group title="Detected payments" hint="Tap one to log it">
+                  <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+                    {detected.map((p) => <DetectedItem key={p.id} payment={p} categories={categories} tags={tags} />)}
+                  </ul>
                 </Group>
               )}
               {pending.length > 0 && (
-                <Group title="Awaiting confirmation" hint="Did these go through?">
+                <Group title="Scan & Pay" hint="Did you pay these?">
                   {pending.map((p) => <PendingItem key={p.id} payment={p} />)}
                 </Group>
               )}
@@ -120,7 +123,7 @@ export function ReviewBell({ className }: { className?: string }) {
     >
       <Bell className="h-5 w-5" />
       {count > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white ring-2 ring-white">
+        <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none text-white ring-2 ring-white">
           {count > 9 ? "9+" : count}
         </span>
       )}
@@ -138,7 +141,7 @@ export function ReviewBanner() {
       className="mb-4 flex w-full items-center gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-left text-sm text-indigo-900 transition-colors hover:bg-indigo-100/70"
     >
       <Bell className="h-4 w-4 flex-shrink-0 text-indigo-600" />
-      <span className="min-w-0 flex-1 truncate">
+      <span className="min-w-0 flex-1">
         <span className="font-semibold">{label(count)}</span> · {formatCurrency(total)}
       </span>
       <ChevronRight className="h-4 w-4 flex-shrink-0 text-indigo-400" />

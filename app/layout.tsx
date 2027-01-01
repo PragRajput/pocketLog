@@ -8,7 +8,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { AuthSessionProvider } from "@/components/layout/session-provider";
 import { ServiceWorkerRegister } from "@/components/layout/sw-register";
 import { ReviewProvider } from "@/components/pay/review-center";
-import { getCategories, getPendingPayments, seedDatabase } from "@/lib/actions";
+import { getCategories, getPendingPayments, getTags } from "@/lib/actions";
 import { getDetectedPayments } from "@/lib/capture-actions";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -31,7 +31,7 @@ const SPLASH_SIZES = [
 
 export const metadata: Metadata = {
   title: "Pocketlog",
-  description: "Personal finance tracker",
+  description: "Track your expenses, EMIs and UPI payments",
   manifest: "/manifest.webmanifest",
   applicationName: "Pocketlog",
   appleWebApp: {
@@ -63,10 +63,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   let review = null;
   if (session?.user) {
-    // Seed categories once (idempotent)
-    await seedDatabase();
-    const [detected, pending, categories] = await Promise.all([getDetectedPayments(), getPendingPayments(), getCategories()]);
-    review = { detected, pending, categories };
+    const [detected, pending, categories, tags] = await Promise.all([
+      getDetectedPayments(), getPendingPayments(), getCategories(), getTags(),
+    ]);
+    review = { detected, pending, categories, tags: tags.map(({ id, name, color }) => ({ id, name, color })) };
   }
 
   return (
@@ -78,7 +78,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <ReviewProvider {...review}>
               <Sidebar user={{ name: session.user.name, email: session.user.email }} />
               <CommandPalette />
-              <main className="md:ml-60 min-h-full pt-14 md:pt-0 pb-20 md:pb-0">
+              <main className="md:ml-60 min-h-full pt-14 md:pt-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
                 <div className="p-4 md:p-8 max-w-7xl">{children}</div>
               </main>
             </ReviewProvider>

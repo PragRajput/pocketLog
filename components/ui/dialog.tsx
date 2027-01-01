@@ -28,15 +28,21 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, ...props }, ref) => {
+  const edited = React.useRef(false);
+  return (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      // A stray tap outside shouldn't throw away a half-filled form.
+      onInputCapture={() => { edited.current = true; }}
+      onPointerDownOutside={(e) => { if (edited.current) e.preventDefault(); }}
+      onCloseAutoFocus={() => { edited.current = false; }}
       className={cn(
         "dialog-content",
         // Mobile: bottom sheet — full width, anchored to bottom, slides up.
-        "fixed inset-x-0 bottom-0 z-50 grid w-full gap-4 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl max-h-[92vh] overflow-y-auto rounded-t-2xl",
+        "fixed inset-x-0 bottom-0 z-50 grid w-full grid-cols-[minmax(0,1fr)] gap-4 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-2xl",
         // Desktop: centered modal.
         "sm:inset-x-auto sm:bottom-auto sm:left-[50%] sm:top-[50%] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-2xl sm:p-6 sm:pb-6",
         className
@@ -46,12 +52,13 @@ const DialogContent = React.forwardRef<
       {/* Grab handle — mobile bottom-sheet affordance */}
       <div className="sm:hidden mx-auto -mt-1 mb-1 h-1.5 w-10 flex-shrink-0 rounded-full bg-gray-300" aria-hidden />
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-lg p-1.5 opacity-60 hover:opacity-100 hover:bg-gray-100 transition-all focus:outline-none">
-        <X className="h-4 w-4" />
+      <DialogPrimitive.Close aria-label="Close" className="absolute right-3 top-3 rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        <X className="h-5 w-5" />
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-));
+  );
+});
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
@@ -65,7 +72,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-lg font-semibold text-gray-900", className)}
+    className={cn("pr-8 text-lg font-semibold text-gray-900", className)}
     {...props}
   />
 ));

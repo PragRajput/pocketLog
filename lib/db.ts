@@ -1,4 +1,9 @@
-import { Pool } from "pg";
+import { Pool, defaults, types } from "pg";
+
+// "timestamp" columns hold UTC. Say so explicitly, or pg assumes the machine's own
+// timezone and dates shift whenever that isn't UTC.
+types.setTypeParser(types.builtins.TIMESTAMP, (value) => new Date(`${value.replace(" ", "T")}Z`));
+defaults.parseInputDatesAsUTC = true;
 
 // Kept on globalThis so dev hot-reloads reuse one pool instead of leaking them.
 const globalForDb = globalThis as unknown as { pgPool?: Pool };

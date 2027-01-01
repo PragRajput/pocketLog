@@ -3,23 +3,23 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Field, FormActions } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
+import { AmountInput } from "@/components/fields/amount-input";
+import { CategorySelect, type CategoryOption } from "@/components/fields/category-select";
+import { PaymentMethodFields } from "@/components/fields/payment-method-fields";
+import { TagSelect, type TagOption } from "@/components/fields/tag-select";
 import { createExpense } from "@/lib/actions";
-import { toast } from "@/lib/toast";
-import { Check } from "lucide-react";
-
-interface Category { id: string; name: string }
-interface TagType { id: string; name: string; color: string }
+import { dayKey, fromDayKey } from "@/lib/dates";
+import { toast, toastFailed } from "@/lib/toast";
+import { formatCurrency } from "@/lib/utils";
+import { Loader2 } from "lucide-react";
 
 interface Props {
-  categories: Category[];
-  tags: TagType[];
+  categories: CategoryOption[];
+  tags: TagOption[];
   defaultAmount: string;
   defaultDescription: string;
   defaultPaymentMethod: string;
@@ -32,6 +32,7 @@ export function ShareExpenseForm({ categories, tags, defaultAmount, defaultDescr
 
   const [amount, setAmount] = useState(defaultAmount);
   const [description, setDescription] = useState(defaultDescription);
+  const [day, setDay] = useState(() => dayKey());
   const [categoryId, setCategoryId] = useState("");
   const [tagId, setTagId] = useState("");
   const [note, setNote] = useState("");
@@ -39,98 +40,77 @@ export function ShareExpenseForm({ categories, tags, defaultAmount, defaultDescr
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!amount || !description.trim()) return;
+    const value = Number(amount);
+    if (!(value > 0) || !description.trim()) return;
     startTransition(async () => {
-      await createExpense({
-        amount: parseFloat(amount),
-        description: description.trim(),
-        date: new Date(),
-        categoryId: categoryId && categoryId !== "none" ? categoryId : undefined,
-        tagId: tagId && tagId !== "none" ? tagId : undefined,
-        note: note.trim() || undefined,
-        paymentMethod: paymentMethod.trim() || undefined,
-      });
-      toast({ title: "Expense saved", description: `₹${parseFloat(amount).toLocaleString("en-IN")}`, variant: "success" });
-      router.push("/expenses");
+      try {
+        await createExpense({
+          amount: value, description: description.trim(), date: fromDayKey(day),
+          categoryId: categoryId || null, tagId: tagId || null,
+          note: note.trim() || null, paymentMethod: paymentMethod || null,
+        });
+        toast({ title: "Expense added", description: formatCurrency(value), variant: "success" });
+        router.push("/expenses");
+      } catch {
+        toastFailed("save the expense");
+      }
     });
   }
 
   return (
-    <Card>
+    <Card className="max-w-lg">
       <CardContent className="p-4 sm:p-5">
         <form onSubmit={handleSubmit} className="space-y-4">
-          {!defaultAmount && (
-            <p className="text-xs text-amber-600 bg-amber-50 rounded-lg px-3 py-2">
-              Couldn&apos;t read the amount automatically — please enter it below.
+          {rawText && !defaultAmount && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              There was no amount in that message. Type it in below.
             </p>
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="s-amount">Amount (₹)</Label>
-              <Input
-                id="s-amount" type="number" inputMode="decimal" placeholder="0" min="0" step="0.01"
-                value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus={!defaultAmount}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Category</Label>
-              <Select value={categoryId} onValueChange={setCategoryId}>
-                <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No category</SelectItem>
-                  {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+            <Field label="Amount (₹)" htmlFor="s-amount">
+              <AmountInput id="s-amount" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus={!defaultAmount} />
+            </Field>
+            <Field label="Date" htmlFor="s-date">
+              <Input id="s-date" type="date" value={day} onChange={(e) => setDay(e.target.value)} required suppressHydrationWarning />
+            </Field>
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="s-desc">Description</Label>
-            <Input id="s-desc" placeholder="What was this for?" value={description} onChange={(e) => setDescription(e.target.value)} required />
+          <Field label="Description" htmlFor="s-desc">
+            <Input
+              id="s-desc" placeholder="What was this for?" value={description} maxLength={120}
+              pattern=".*\S.*" title="Say what it was for" onChange={(e) => setDescription(e.target.value)} required
+            />
+          </Field>
+
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
+            <Field label="Category" htmlFor="s-category">
+              <CategorySelect id="s-category" categories={categories} value={categoryId} onChange={setCategoryId} />
+            </Field>
+            <Field label="Tag" htmlFor="s-tag">
+              <TagSelect id="s-tag" tags={tags} value={tagId} onChange={setTagId} />
+            </Field>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Tag</Label>
-              <Select value={tagId} onValueChange={setTagId}>
-                <SelectTrigger><SelectValue placeholder="Optional" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No tag</SelectItem>
-                  {tags.map((t) => <SelectItem key={t.id} value={t.id}>#{t.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="s-method">Paid via</Label>
-              <Input
-                id="s-method"
-                placeholder="e.g. Credit Card · HDFC"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-              />
-            </div>
-          </div>
+          <PaymentMethodFields id="s-method" value={paymentMethod} onChange={setPaymentMethod} />
 
-          <div className="space-y-1.5">
-            <Label htmlFor="s-note">Note</Label>
-            <Textarea id="s-note" placeholder="Additional details…" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
-          </div>
+          <Field label="Note" htmlFor="s-note" optional>
+            <Textarea id="s-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} />
+          </Field>
 
           {rawText && (
-            <details className="text-xs text-gray-400">
-              <summary className="cursor-pointer">Shared text</summary>
-              <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-2">{rawText}</p>
+            <details className="text-xs text-gray-600">
+              <summary className="cursor-pointer py-1">Original message</summary>
+              <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-3">{rawText}</p>
             </details>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
+          <FormActions>
             <Button type="button" variant="outline" onClick={() => router.push("/")}>Cancel</Button>
-            <Button type="submit" className="gap-2" disabled={isPending}>
-              <Check size={16} />
-              {isPending ? "Saving…" : "Save expense"}
+            <Button type="submit" disabled={isPending}>
+              {isPending && <Loader2 size={15} className="animate-spin" />} Add expense
             </Button>
-          </div>
+          </FormActions>
         </form>
       </CardContent>
     </Card>
